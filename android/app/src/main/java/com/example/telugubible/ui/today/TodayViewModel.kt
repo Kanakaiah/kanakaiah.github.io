@@ -44,7 +44,8 @@ const val DEFAULT_GENERAL_COLLECTION_ID = "__general__"
 data class AddingProgress(
     val collectionName: String,
     val current: Int,
-    val total: Int
+    val total: Int,
+    val stage: String = "Saving passages"
 )
 
 data class CollectionCardItem(
@@ -115,11 +116,14 @@ class TodayViewModel @JvmOverloads constructor(
         loadData()
     }
 
-    fun loadData() {
-        viewModelScope.launch {
+    fun loadData(onTextProgress: ((Int, Int) -> Unit)? = null): Job {
+        return viewModelScope.launch { reloadData(onTextProgress) }
+    }
+
+    private suspend fun reloadData(onTextProgress: ((Int, Int) -> Unit)? = null) {
             _uiState.update { it.copy(isLoading = true) }
             val books = repository.getBooks()
-            val verses = repository.getUserMemoryVerses()
+            val verses = repository.getUserMemoryVerses(onTextProgress)
             val streak = repository.getStreak()
             val collections = repository.getPresetCollections()
             val topics = repository.getTopics()
@@ -193,12 +197,7 @@ class TodayViewModel @JvmOverloads constructor(
                     isKeyVerses -> "Key Verses (66 Books)"
                     else -> topic.name
                 }
-                val total = when {
-                    isTop100 -> kotlin.math.max(100, versesInTopic.size)
-                    isWellKnown -> kotlin.math.max(75, versesInTopic.size)
-                    isKeyVerses -> kotlin.math.max(206, versesInTopic.size)
-                    else -> versesInTopic.size
-                }
+                val total = versesInTopic.size
                 val dueInTopic = versesInTopic.count { it.nextDueDate <= now }
                 val learnedInTopic = versesInTopic.count { it.status == "memorized" || it.repetition >= 6 }
 
@@ -265,7 +264,6 @@ class TodayViewModel @JvmOverloads constructor(
                     isLoading = false
                 )
             }
-        }
     }
 
     fun setFilter(filter: VerseFilter) {
@@ -581,44 +579,45 @@ class TodayViewModel @JvmOverloads constructor(
     }
 
     fun addCollection(collectionId: String, extraTopicIds: List<String> = emptyList()) {
+        if (_uiState.value.addingProgress != null) return
         val name = when (collectionId) {
             "key_verses_66", "key_verses", "all_key_verses" -> "Key Verses (66 Books)"
             "well_known" -> "Well-Known"
             else -> "Top 100 Verses"
         }
-        val estimatedTotal = when (collectionId) {
-            "key_verses_66", "key_verses", "all_key_verses" -> 206
-            "well_known" -> 75
-            else -> 100
+        // Set synchronously so repeated taps cannot start overlapping imports.
+        _uiState.update {
+            it.copy(showAddDialog = false, addingProgress = AddingProgress(name, 0, 0, "Preparing collection"))
         }
         viewModelScope.launch {
-            // Dismiss Add dialog immediately so the loading progress dialog is unblocked and directly visible
-            _uiState.update {
-                it.copy(
-                    showAddDialog = false,
-                    addingProgress = AddingProgress(name, 0, estimatedTotal)
-                )
-            }
-
+            try {
+            var collectionTotal = 0
             val count = repository.addPresetCollection(collectionId, extraTopicIds) { current, total ->
+                collectionTotal = total
                 _uiState.update {
                     it.copy(addingProgress = AddingProgress(name, current, total))
                 }
             }
 
+            _uiState.update { it.copy(addingProgress = AddingProgress(name, 0, 0, "Refreshing your library")) }
+            reloadData { current, total ->
+                _uiState.update { it.copy(addingProgress = AddingProgress(name, current, total, "Downloading ${it.activeVersion} chapters")) }
+            }
             _uiState.update {
                 it.copy(
                     addingProgress = null,
                     showAddDialog = false,
-                    messageBanner = "Added $name ($count passages) to your library!"
+                    messageBanner = "$name: $collectionTotal passages · $count new · ${collectionTotal - count} already saved."
                 )
             }
-            loadData()
-
-            // Auto-dismiss confirmation banner after 2.5s without requiring manual OK click
-            kotlinx.coroutines.delay(2500)
-            if (_uiState.value.messageBanner?.startsWith("Added $name") == true) {
-                _uiState.update { it.copy(messageBanner = null) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: IllegalArgumentException) {
+                _uiState.update { it.copy(messageBanner = error.message ?: "Could not read the collection. No passages were imported.") }
+            }
+            catch (_: Exception) {
+                _uiState.update { it.copy(messageBanner = "Could not finish preparing the collection. Please try again.") }
+            } finally {
+                _uiState.update { it.copy(addingProgress = null, isLoading = false) }
             }
         }
     }
@@ -663,6 +662,7 @@ class TodayViewModel @JvmOverloads constructor(
                         bookKey = book.key,
                         bookNameEn = book.nameEn,
                         bookNameTe = book.nameTe,
+                        bookNameTa = book.nameTa,
                         chapter = ref.chapter,
                         verse = ref.verseStart,
                         endVerse = if (ref.verseEnd > ref.verseStart) ref.verseEnd else null,
@@ -677,7 +677,12 @@ class TodayViewModel @JvmOverloads constructor(
                         searchError = if (unavailable) "Some passages are invalid or unavailable in the selected translation." else null)
                 }
             } else {
-                val results = repository.searchVerses(query, limit = 25)
+                val version = com.example.telugubible.data.model.BibleTranslation.normalizeCode(translation)
+                val results = repository.searchLookupVersion(query, version, limit = 25)
+                    ?.map { result ->
+                        val raw = when (version) { "TELIRV" -> result.textTe; "TBSI" -> result.textTa; else -> result.textEn }
+                        result.copy(textEn = raw?.let { com.example.telugubible.util.memoryVerseText(it, result.bookId, result.verse, version) }, textTe = null, textTa = null)
+                    } ?: throw IllegalStateException("Translation unavailable")
                 if (generation == dialogSearchGeneration) _uiState.update { it.copy(searchResults = results, isSearchingInDialog = false) }
             }
             } catch (cancelled: CancellationException) {

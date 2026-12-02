@@ -137,7 +137,7 @@ object ScriptureRefParser {
 
         // Pattern matching: optional book name, chapter number, colon/dot, and verse part(s)
         // e.g. "John 3:16", "3:16", "1 Cor 13:4-8", "2:1-3"
-        val refRegex = Regex("""^(?:([1-3]?\s*[A-Za-z\u0C00-\u0C7F]+(?:\s+[A-Za-z\u0C00-\u0C7F]+)*)\s+)?(\d+)[:.]\s*(\d+(?:[-,]\s*\d+)*)$""")
+        val refRegex = Regex("""^(?:([1-3]?\s*[A-Za-z\u0B80-\u0C7F]+(?:\s+[A-Za-z\u0B80-\u0C7F]+)*)\s+)?(\d+)[:.]\s*(\d+(?:[-,]\s*\d+)*)$""")
 
         for (part in parts) {
             val match = refRegex.find(part) ?: continue
@@ -171,5 +171,12 @@ object ScriptureRefParser {
         }
 
         return results
+    }
+
+    fun parseChapterReference(query: String, books: List<Book> = emptyList()): ParsedScriptureRef? {
+        val match = Regex("""^([1-3]?\s*[A-Za-z\u0B80-\u0C7F]+(?:\s+[A-Za-z\u0B80-\u0C7F]+)*)\s+(\d+)$""").matchEntire(query.trim()) ?: return null
+        val bookId = resolveBookId(match.groupValues[1], books) ?: return null
+        val chapter = match.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return ParsedScriptureRef(bookId, chapter, 1, Int.MAX_VALUE)
     }
 }

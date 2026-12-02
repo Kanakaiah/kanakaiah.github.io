@@ -133,7 +133,7 @@ fun DailySessionPlayer(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     val summaryText = if (state.outcomes.isNotEmpty()) {
-                        "${state.outcomes.size} reviews completed and saved."
+                        "${state.outcomes.count { it.kind != "practice" }} reviews and ${state.outcomes.count { it.kind == "practice" }} learning activities saved."
                     } else {
                         "There are no items to review right now."
                     }
@@ -531,8 +531,8 @@ internal fun ThemeCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
         ) {
-            // Floating cover art without box container
-            Box(
+            // The cover can contain the answer; show it after the attempt.
+            if (isRevealed) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(4f / 3f)
@@ -610,189 +610,31 @@ internal fun ThemeCard(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Continue records Good.", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                onClick = { onGrade(4) },
-                enabled = gradeEnabled,
-                colors = ButtonDefaults.buttonColors(containerColor = RemoraAccent, contentColor = MaterialTheme.colorScheme.onPrimary),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            ) {
-                Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            }
+            ReviewGrades(5, onGrade, enabled = gradeEnabled)
             }
         }
     }
 }
 
 @Composable
-private fun VerseCard(
-    item: SessionItem.Verse,
-    state: DailySessionUiState,
-    viewModel: DailySessionViewModel
-) {
-    val rawActive = item.textEn.ifBlank { item.textTe }
-    val activeText = rawActive
-        .replace(Regex("<b[^>]*>[\\s\\S]*?</b>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("<S>\\d+</S>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("<[^>]+>"), "")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .trim()
-    val isEnglish = item.textEn.isNotBlank()
-    val cuedText = remember(activeText) {
-        CueUtils.cueString(activeText, CueLevel.fromRepetition(item.repetition))
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            // Verse Reference
-            Text(
-                text = "${item.bookName} ${item.displayRef}",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = RemoraTextPrimary
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            PracticeModePicker(state.activeVerseMode, viewModel::setVerseMode, !state.isGrading && !state.isRevealed)
-            Spacer(Modifier.height(12.dp))
-
-            // Verse Drill View
-            when (state.activeVerseMode) {
-                PracticeMode.TYPING -> {
-                    TypingMode(
-                        text = activeText,
-                        onAttempt = { accuracy, committed ->
-                            viewModel.recordTypingAttempt(committed, accuracy)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                PracticeMode.FIRST_LETTER -> {
-                    FirstLetterMode(
-                        text = remember(rawActive) { practicePassage(rawActive).practiceWords.joinToString(" ") },
-                        onComplete = { ratio ->
-                            viewModel.updateHintRatio(ratio)
-                            viewModel.revealAnswer()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        previouslySeen = (combineExposure(state.firstLetterSeenByVerse[item.verseId],
-                            state.immersiveSeenByVerse[item.verseId]) ?: state.firstLetterSeenByVerse[item.verseId])?.seen ?: emptyList(),
-                        onSeenChanged = { seen, total -> viewModel.recordFirstLetterSeen(item.verseId, seen, total) }
-                    )
-                }
-                PracticeMode.ERASER -> {
-                    EraserMode(
-                        text = activeText,
-                        onComplete = { ratio ->
-                            viewModel.updateEraserRatio(ratio)
-                            viewModel.revealAnswer()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                PracticeMode.SCRAMBLE -> {
-                    ScrambleMode(
-                        text = activeText,
-                        onComplete = { acc ->
-                            viewModel.recordScrambleAttempt(acc)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                PracticeMode.SPEECH -> {
-                    SpeechMode(
-                        text = activeText,
-                        languageCode = if (isEnglish) "en-US" else "te-IN",
-                        onAttempt = { acc, committed ->
-                            viewModel.recordSpeechAttempt(acc, committed)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                PracticeMode.LISTEN, PracticeMode.READ, PracticeMode.IMMERSED -> {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = RemoraCardBgElevated,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, RemoraCardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Box(modifier = Modifier.padding(18.dp)) {
-                            // Maximize to Immerse button
-                            Surface(
-                                onClick = { viewModel.setVerseMode(PracticeMode.IMMERSED) },
-                                shape = CircleShape,
-                                color = RemoraAccent.copy(alpha = 0.15f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        Icons.Default.Fullscreen,
-                                        contentDescription = "Immerse Reading",
-                                        tint = RemoraAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            if (state.isRevealed) {
-                                Text(
-                                    text = activeText,
-                                    fontSize = 16.sp,
-                                    lineHeight = 24.sp,
-                                    color = RemoraTextPrimary,
-                                    modifier = Modifier.padding(end = 36.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = cuedText,
-                                    fontSize = 16.sp,
-                                    lineHeight = 24.sp,
-                                    color = RemoraTextMuted,
-                                    modifier = Modifier.padding(end = 36.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (!state.isRevealed && state.activeVerseMode == PracticeMode.READ) {
-            Button(
-                onClick = { viewModel.revealAnswer() },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RemoraCardBgElevated),
-                border = androidx.compose.foundation.BorderStroke(1.dp, RemoraCardBorderHover)
-            ) {
-                Text("Show verse", fontWeight = FontWeight.Bold, color = RemoraTextPrimary)
-            }
-        } else if (state.isRevealed) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (state.activeVerseMode == PracticeMode.SPEECH && state.verseAccuracy != null) {
-                    val acc = state.verseAccuracy
-                    Text(
-                        text = "Recitation accuracy: $acc%",
-                        fontSize = 12.sp,
-                        color = if (acc >= 75) GradeEasy else RemoraGold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
-                ReviewGrades(state.gradeCeiling, viewModel::gradeCurrent, enabled = !state.isGrading && state.gradingError == null)
+private fun VerseCard(item: SessionItem.Verse, state: DailySessionUiState, viewModel: DailySessionViewModel) {
+    val activeText = remember(item) { practicePassage(item.textEn.ifBlank { item.textTe }).practiceWords.joinToString(" ") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("${item.bookName} ${item.displayRef}", style = MaterialTheme.typography.headlineSmall)
+        PracticeModePicker(state.activeVerseMode, viewModel::setVerseMode, !state.isGrading && !state.isRevealed,
+            available = listOf(PracticeMode.READ, PracticeMode.TYPING, PracticeMode.SPEECH, PracticeMode.IMMERSED))
+        if (state.isRevealed) {
+            ReviewAnswer(activeText, state.verseCommitted, state.verseAccuracy, showWordDiff = state.verseCommitted != null)
+            if (state.verseAssisted) {
+                Text("Practiced with help. This does not increase your recall grade.", style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { viewModel.gradeCurrent(0) }, enabled = !state.isGrading && state.gradingError == null, modifier = Modifier.fillMaxWidth()) { Text("Save practice and continue") }
+            } else ReviewGrades(state.gradeCeiling, viewModel::gradeCurrent, enabled = !state.isGrading && state.gradingError == null)
+        } else when (state.activeVerseMode) {
+            PracticeMode.TYPING -> TypingMode(activeText, { accuracy, text -> viewModel.recordTypingAttempt(text, accuracy) }, scrollInternally = false)
+            PracticeMode.SPEECH -> SpeechMode(activeText, if (item.textEn.isNotBlank()) "en-US" else "te-IN", { accuracy, text -> viewModel.recordSpeechAttempt(accuracy, text) })
+            else -> {
+                Text("Recall the passage aloud or quietly, then compare.", style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = viewModel::revealAnswer, modifier = Modifier.fillMaxWidth()) { Text("Show passage") }
             }
         }
     }

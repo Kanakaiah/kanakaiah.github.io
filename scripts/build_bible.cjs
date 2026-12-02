@@ -20,13 +20,34 @@ const BOOK_MAP = {
   '1JN': 62, '2JN': 63, '3JN': 64, 'JUD': 65, 'REV': 66
 };
 
-function renderVerseObjects(objects, state = { inWj: false }) {
+function renderVerseObjects(objects, state = { inWj: false }, options = {}) {
   if (!objects) return '';
   let text = '';
   for (const obj of objects) {
-    if (obj.type === 'footnote' || obj.tag === 'f') {
+    // usfm-js can represent a note as a marker followed by sibling note
+    // fields, with the closing marker outside the current nested object.
+    if (options.lookupOnly && obj.tag === 'f*') {
+      state.inFootnote = false;
       continue;
     }
+    if (obj.type === 'footnote' || obj.tag === 'f') {
+      if (options.lookupOnly && obj.endTag !== 'f*') state.inFootnote = true;
+      continue;
+    }
+    if (options.lookupOnly && state.inFootnote) {
+      // Some USFM parser objects contain the closing marker and subsequent
+      // verse text inside their content (for example Mark 13:14).
+      const content = obj.content || '';
+      const close = content.indexOf('\\f*');
+      if (close >= 0) {
+        state.inFootnote = false;
+        text += content.slice(close + 3)
+          .replace(/\\f\s[\s\S]*?\\f\*/g, '')
+          .replace(/\\add\s([\s\S]*?)\\add\*/g, '<i>$1</i>');
+      }
+      continue;
+    }
+    if (options.lookupOnly && obj.type === 'section') continue;
 
     let isWjStart = false;
     if (obj.tag === 'wj') {
@@ -37,7 +58,7 @@ function renderVerseObjects(objects, state = { inWj: false }) {
 
     let inner = obj.text || obj.content || '';
     if (obj.children) {
-      inner += renderVerseObjects(obj.children, state);
+      inner += renderVerseObjects(obj.children, state, options);
     }
 
     if (inner) {
@@ -135,4 +156,6 @@ async function main() {
   console.log('Done!');
 }
 
-main().catch(console.error);
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+
+module.exports = { renderVerseObjects };

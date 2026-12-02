@@ -52,7 +52,9 @@ fun SettingsSheet(
     onBionicIntensityChange: (BionicIntensity) -> Unit,
     onShowVerseNumbersChange: (Boolean) -> Unit,
     onReset: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    continueChapters: Boolean = true,
+    onContinueChaptersChange: (Boolean) -> Unit = {}
 ) {
     var advancedExpanded by remember { mutableStateOf(false) }
     ModalBottomSheet(
@@ -89,6 +91,10 @@ fun SettingsSheet(
             ReadingChoiceGroup("Line spacing", LineSpacing.entries.toList(), lineSpacing, { it.label }, onLineSpacingChange)
             ReadingChoiceGroup("Palette", ReaderTheme.entries.toList(), readerTheme, { it.label }, onThemeChange)
             ReadingSwitch("Verse numbers", showVerseNumbers, onShowVerseNumbersChange)
+            KeepImmerseAwakeSetting()
+            ReadingSwitch("Continue chapters", continueChapters, onContinueChaptersChange)
+            Text("Scroll or listen into the next chapter. Immerse continues when you tap Next.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { advancedExpanded = !advancedExpanded }) {
                 Text(if (advancedExpanded) "Hide advanced reading options" else "Advanced reading options")
                 Spacer(Modifier.width(8.dp))

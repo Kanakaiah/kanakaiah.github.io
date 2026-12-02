@@ -576,7 +576,7 @@ internal fun SearchTabContent(
         }
 
         item {
-            Text("Reference search uses the selected translation. Keyword search uses offline Bible text.",
+            Text("Search uses the selected Bible translation.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!searchError.isNullOrBlank()) item {
@@ -619,10 +619,15 @@ internal fun SearchTabContent(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         val hasMultiple = result.individualVerses.size > 1 || (result.endVerse != null && result.endVerse > result.verse)
+                        val bookName = when (BibleTranslation.normalizeCode(selectedTranslation)) {
+                            "TELIRV" -> result.bookNameTe.ifBlank { result.bookNameEn }
+                            "TBSI" -> result.bookNameTa?.takeIf { it.isNotBlank() } ?: result.bookNameEn
+                            else -> result.bookNameEn
+                        }
                         val refDisplay = if (result.endVerse != null && result.endVerse > result.verse) {
-                            "${result.bookNameEn} (${result.bookNameTe}) ${result.chapter}:${result.verse}-${result.endVerse}"
+                            "$bookName ${result.chapter}:${result.verse}-${result.endVerse}"
                         } else {
-                            "${result.bookNameEn} (${result.bookNameTe}) ${result.chapter}:${result.verse}"
+                            "$bookName ${result.chapter}:${result.verse}"
                         }
 
                         FlowRow(

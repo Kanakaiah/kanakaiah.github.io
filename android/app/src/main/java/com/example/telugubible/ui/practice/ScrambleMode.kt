@@ -46,13 +46,9 @@ fun ScrambleMode(
             .filter { it.replace(Regex("[.,/#!$%^&*;:{}=\\-_`~()\"'”’]"), "").isNotEmpty() }
     }
 
-    // Chunking into manageable groups (10 words per chunk for long verses)
+    // Use complete sentences as a conservative thought-boundary fallback.
     val chunks = remember(cleanWords) {
-        if (cleanWords.size > 14) {
-            cleanWords.chunked(10)
-        } else {
-            listOf(cleanWords)
-        }
+        studyThoughts(text).map { it.trim().split(Regex("\\s+")).filter { word -> word.isNotBlank() } }
     }
 
     var currentChunkIndex by remember(text) { mutableIntStateOf(0) }
@@ -96,15 +92,14 @@ fun ScrambleMode(
     }
 
     Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scrollState),
+                ,
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -112,21 +107,26 @@ fun ScrambleMode(
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = if (chunks.size > 1) {
-                    "Put the words in order. (Part ${currentChunkIndex + 1} of ${chunks.size})"
+                    "With help · Put the words in order. Part ${currentChunkIndex + 1} of ${chunks.size}"
                 } else {
-                    "Put the words in order."
+                    "With help · Put the words in order."
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (placedChips.isNotEmpty()) {
+                TextButton(onClick = {
+                    bankChips.add(placedChips.removeAt(placedChips.lastIndex))
+                    feedbackMessage = null
+                }, enabled = !isCheckingSuccess) { Text("Undo last word") }
                 TextButton(
                     onClick = {
                         bankChips.addAll(placedChips)
                         placedChips.clear()
                         feedbackMessage = null
                     },
+                    enabled = !isCheckingSuccess,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Icon(
@@ -156,7 +156,7 @@ fun ScrambleMode(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 120.dp)
+                .defaultMinSize(minHeight = 64.dp)
         ) {
             FlowRow(
                 modifier = Modifier
@@ -283,7 +283,7 @@ fun ScrambleMode(
                     }
                 } else {
                     mistakeCount++
-                    feedbackMessage = "The order isn't quite right. Tap a word to return it to the bank."
+                    feedbackMessage = "Compare the order: ${currentTargetWords.joinToString(" ")}"
                 }
             },
             enabled = placedChips.isNotEmpty() && !isCheckingSuccess,

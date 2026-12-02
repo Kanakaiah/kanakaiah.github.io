@@ -7,6 +7,31 @@ import org.junit.Test
 
 class CueUtilsTest {
 
+    @Test fun omittedWordDoesNotShiftLaterMatches() {
+        val score = CueUtils.scoreAttempt("Blessed is he whose transgression is forgiven", "Blessed is he whose is forgiven")
+        assertEquals(6, score.matched)
+        assertTrue(score.words[4].missing)
+        assertTrue(score.words[5].ok)
+        assertTrue(score.words[6].ok)
+    }
+
+    @Test fun extraAndRepeatedWordsAreAccountedFor() {
+        val score = CueUtils.scoreAttempt("the Word was God", "the the Word was God indeed")
+        assertEquals(4, score.matched)
+        assertEquals(listOf("the", "indeed"), score.addedWords)
+        assertEquals(67, score.accuracy)
+        assertEquals(33, CueUtils.scoreAttempt("God is love", "love is God").accuracy)
+    }
+
+    @Test fun unicodeNormalizationAndEmptyPunctuationDoNotLoseWords() {
+        assertEquals(100, CueUtils.scoreAttempt("café దేవుడు", "cafe\u0301 దేవుడు!").accuracy)
+        assertEquals(100, CueUtils.scoreAttempt("God is love", "God ... is love").accuracy)
+    }
+
+    @Test fun aLongImperfectAttemptNeverRoundsUpToPerfect() {
+        assertEquals(99, CueUtils.scoreAttempt(List(500) { "word" }.joinToString(" "), List(499) { "word" }.joinToString(" ")).accuracy)
+    }
+
     @Test
     fun testNormalizeWord() {
         assertEquals("jesus", CueUtils.normalizeWord("Jesus,"))

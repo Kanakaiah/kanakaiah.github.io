@@ -40,6 +40,8 @@ class AddVerseDesignTest {
             }
         }
         compose.onNodeWithText("Add Individually (3)").performScrollTo().performClick()
+        compose.onNodeWithText("Genesis 1:1-3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Genesis (ఆదికాండము)", substring = true).assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(Triple(1, 1, 1), Triple(1, 1, 2), Triple(1, 1, 3)), individual) }
         compose.onNodeWithText("Add Combined (1)").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(1, 1, 1, 3), combined) }
@@ -49,7 +51,7 @@ class AddVerseDesignTest {
         var imported = ""
         var guides = false
         compose.setContent { RemoraTheme("white") { CollectionsTabContent({ imported = it }, { guides = true }) } }
-        compose.onNodeWithText("Add All Key Verses (206 Verses)").performScrollTo().performClick()
+        compose.onNodeWithText("Add all key verses").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("key_verses_66", imported) }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Add Well-Known"))
         compose.onNodeWithText("Add Well-Known").performClick()
@@ -83,14 +85,18 @@ class AddVerseDesignTest {
     @Test fun referenceSearchCanSelectTeluguTranslation() {
         var searchedQuery = ""
         var searchedVersion = ""
+        val result = VerseSearchResult(1L, 1, "genesis", "Genesis", "ఆదికాండము", null,
+            1, 1, null, null, "Selected translation text", null)
         compose.setContent { RemoraTheme("white") {
-            SearchTabContent(emptyList(), false, "BSB", { query, version -> searchedQuery = query; searchedVersion = version },
+            SearchTabContent(listOf(result), false, "BSB", { query, version -> searchedQuery = query; searchedVersion = version },
                 { _, _, _, _ -> }, {}, {})
         } }
         compose.onNodeWithText("BSB").performClick()
         compose.onNodeWithText("Telugu (IRV)").performClick()
         compose.onNodeWithText("Search Scripture").performTextInput("Genesis 1:1")
         compose.runOnIdle { assertEquals("Genesis 1:1", searchedQuery); assertEquals("TELIRV", searchedVersion) }
+        compose.onNodeWithText("ఆదికాండము 1:1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Genesis (ఆదికాండము)", substring = true).assertDoesNotExist()
     }
 
     @Test fun validationAndSearchErrorsAppearInsideTheSheet() {

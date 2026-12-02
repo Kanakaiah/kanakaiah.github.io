@@ -55,6 +55,7 @@ fun SpeechMode(text: String, languageCode: String = "en-US", onAttempt: (accurac
     var requested by rememberSaveable { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var needsSettings by remember { mutableStateOf(false) }
+    var finalTranscript by rememberSaveable(text) { mutableStateOf<String?>(null) }
     fun refreshPermission() {
         hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         needsSettings = !hasPermission && requested && activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
@@ -65,7 +66,7 @@ fun SpeechMode(text: String, languageCode: String = "en-US", onAttempt: (accurac
         needsSettings = !granted && activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
     }
     val recognizer = remember(context, text) {
-        SpeechRecognizerHelper(context, onResultReceived = { transcript -> latestAttempt(SpeechAccuracyEvaluator.calculateAccuracy(transcript, text), transcript) })
+        SpeechRecognizerHelper(context, onResultReceived = { transcript -> finalTranscript = transcript })
     }
     val speechState by recognizer.state.collectAsState()
     DisposableEffect(lifecycle, recognizer) {
@@ -76,11 +77,21 @@ fun SpeechMode(text: String, languageCode: String = "en-US", onAttempt: (accurac
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); recognizer.destroy() }
     }
-    SpeechModeContent(
+    if (finalTranscript != null) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Check what was heard", style = MaterialTheme.typography.titleMedium)
+            Text("Correct recognition mistakes before comparing with the passage.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(value = finalTranscript.orEmpty(), onValueChange = { finalTranscript = it.take(20000) },
+                label = { Text("Recognized words") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { val answer = finalTranscript.orEmpty(); latestAttempt(SpeechAccuracyEvaluator.calculateAccuracy(answer, text), answer) },
+                enabled = !finalTranscript.isNullOrBlank(), modifier = Modifier.fillMaxWidth()) { Text("Compare transcript") }
+            TextButton(onClick = { finalTranscript = null }) { Text("Record again") }
+        }
+    } else SpeechModeContent(
         text = text, state = speechState, hasPermission = hasPermission, needsSettings = needsSettings,
         onRequestPermission = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
         onOpenSettings = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) },
-        onStart = { recognizer.startListening(languageCode) }, onStop = recognizer::stopListening, modifier = modifier
+        onStart = { recognizer.startListening(languageCode) }, onStop = recognizer::stopListening, modifier = modifier, scrollInternally = false
     )
 }
 
@@ -88,17 +99,12 @@ fun SpeechMode(text: String, languageCode: String = "en-US", onAttempt: (accurac
 internal fun SpeechModeContent(
     text: String, state: SpeechRecognizerState, hasPermission: Boolean, needsSettings: Boolean,
     onRequestPermission: () -> Unit, onOpenSettings: () -> Unit, onStart: () -> Unit, onStop: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, scrollInternally: Boolean = true
 ) {
-    val cue = remember(text) { CueUtils.cueString(text, CueLevel.FIRST_LETTERS) }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Recite", style = MaterialTheme.typography.titleMedium)
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("First-letter cue", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(cue, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif))
-            }
-        }
+    Column(modifier.fillMaxWidth().then(if (scrollInternally) Modifier.verticalScroll(rememberScrollState()) else Modifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Say it from memory", style = MaterialTheme.typography.titleMedium)
+        Text("The passage stays hidden while you speak. You can check the transcript before comparing.", style = MaterialTheme.typography.bodyLarge)
+        Text("Your device's speech service may require an internet connection. Use Recall for self-check without the microphone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         when {
             !state.isAvailable -> Text("Speech recognition is unavailable on this device.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             !hasPermission -> {

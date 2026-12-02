@@ -28,7 +28,8 @@ enum class CueLevel(val levelName: String, val levelNumber: Int) {
 
 data class AttemptWord(
     val word: String,
-    val ok: Boolean
+    val ok: Boolean,
+    val missing: Boolean = false
 )
 
 data class AttemptScore(
@@ -36,7 +37,8 @@ data class AttemptScore(
     val total: Int,
     /** 0 - 100 percentage */
     val accuracy: Int,
-    val words: List<AttemptWord>
+    val words: List<AttemptWord>,
+    val addedWords: List<String> = emptyList()
 )
 
 object CueUtils {
@@ -48,7 +50,8 @@ object CueUtils {
      * supporting both Latin (English) and Unicode (Telugu, etc.) scripts, and lowercasing.
      */
     fun normalizeWord(w: String): String {
-        return w.replace(Regex("[^\\p{L}\\p{M}\\p{N}]"), "").lowercase()
+        return java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFC)
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}]"), "").lowercase(java.util.Locale.ROOT)
     }
 
     /**
@@ -106,29 +109,53 @@ object CueUtils {
      * Punctuation and case are stripped to test recall accuracy objectively.
      */
     fun scoreAttempt(target: String, typed: String): AttemptScore {
-        val targetWords = target.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val typedWords = typed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val targetWords = target.trim().split(Regex("\\s+")).filter { normalizeWord(it).isNotEmpty() }
+        val typedWords = typed.trim().split(Regex("\\s+")).filter { normalizeWord(it).isNotEmpty() }
 
         if (targetWords.isEmpty()) {
             return AttemptScore(0, 0, 0, emptyList())
         }
 
-        val words = targetWords.mapIndexed { index, word ->
-            val typedWord = typedWords.getOrNull(index)
-            val ok = typedWord != null &&
-                    normalizeWord(typedWord).isNotEmpty() &&
-                    normalizeWord(typedWord) == normalizeWord(word)
-            AttemptWord(word = word, ok = ok)
+        // Align edits rather than shifting every subsequent word after an omission.
+        val targetNormalized = targetWords.map(::normalizeWord)
+        val typedNormalized = typedWords.map(::normalizeWord)
+        val width = typedWords.size + 1
+        val trace = Array(targetWords.size + 1) { ByteArray(width) }
+        var previous = IntArray(width) { it }
+        for (i in 1..targetWords.size) {
+            val current = IntArray(width)
+            current[0] = i
+            trace[i][0] = 1
+            for (j in 1..typedWords.size) {
+                val diagonal = previous[j - 1] + if (targetNormalized[i - 1] == typedNormalized[j - 1]) 0 else 1
+                val missing = previous[j] + 1
+                val added = current[j - 1] + 1
+                current[j] = minOf(diagonal, missing, added)
+                trace[i][j] = when (current[j]) { diagonal -> 0; missing -> 1; else -> 2 }
+            }
+            previous = current
         }
-
+        val words = targetWords.map { AttemptWord(it, false, true) }.toMutableList()
+        val extras = mutableListOf<String>()
+        var i = targetWords.size
+        var j = typedWords.size
+        while (i > 0 || j > 0) {
+            when {
+                i == 0 || (j > 0 && trace[i][j] == 2.toByte()) -> { extras.add(typedWords[--j]) }
+                j == 0 || trace[i][j] == 1.toByte() -> { i-- }
+                else -> { i--; j--; words[i] = AttemptWord(targetWords[i], targetNormalized[i] == typedNormalized[j]) }
+            }
+        }
         val matched = words.count { it.ok }
-        val accuracy = ((matched.toDouble() / targetWords.size) * 100.0).roundToInt()
+        val accuracy = if (matched == targetWords.size && extras.isEmpty()) 100 else
+            ((matched.toDouble() / (targetWords.size + extras.size)) * 100.0).roundToInt().coerceAtMost(99)
 
         return AttemptScore(
             matched = matched,
             total = targetWords.size,
             accuracy = accuracy,
-            words = words
+            words = words,
+            addedWords = extras.reversed()
         )
     }
 

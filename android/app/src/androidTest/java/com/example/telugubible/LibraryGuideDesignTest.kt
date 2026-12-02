@@ -21,6 +21,60 @@ import org.junit.Test
 
 class LibraryGuideDesignTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun chapterArtworkOpensReaderWithoutRepeatedLabels() {
+        var reads = 0
+        val revealed = mutableStateOf(false)
+        compose.setContent { RemoraTheme("white") {
+            GuideAnchorCard(anchors[1], "genesis", revealed.value, null,
+                onReveal = { revealed.value = !revealed.value }, onRead = { reads++ })
+        } }
+        compose.onNodeWithText("Chapter 2").assertDoesNotExist()
+        compose.onNodeWithText("Read chapter 2").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Read chapter 2").assertHasClickAction().performClick()
+        compose.runOnIdle { assertEquals(1, reads); assertFalse(revealed.value) }
+        compose.onNodeWithText("Show anchor").performClick()
+        compose.onNodeWithText("GARDEN").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads) }
+        compose.onNodeWithContentDescription("Hide anchor").performClick()
+        compose.onNodeWithText("GARDEN").assertDoesNotExist()
+        compose.onNodeWithText("Show anchor").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertFalse(revealed.value) }
+    }
+
+    @Test fun galleriesUseAvailableWidthInBothLayouts() {
+        val prefs = compose.activity.getSharedPreferences("gallery_view", android.content.Context.MODE_PRIVATE)
+        val previous = prefs.getInt("columns", 1)
+        prefs.edit().putInt("columns", 1).commit()
+        val library = mutableStateOf(true)
+        try {
+            compose.setContent { RemoraTheme("white") {
+                if (library.value) BibleLibraryContent(
+                    BibleBrowserUiState(allBooks=listOf(book), filteredBooks=listOf(book), isLoading=false),
+                    {}, {}, {}, {}, {})
+                else BookGuideContent(BookGuideUiState(book=book, books=listOf(book), guide=guide, isLoading=false),
+                    {}, {_,_->}, {}, {}, {}, {}, {_,_,_->}, {}, {}, {}, {})
+            } }
+            fun assertArtworkWidth(description: String, columns: Int) {
+                val matcher = if (description == "Genesis") hasContentDescription(description) else hasTestTag("chapter-artwork-1")
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
+                val image = compose.onNode(matcher).performScrollTo()
+                val viewport = compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot.width
+                val margins = with(compose.density) { (if (columns == 1) 32.dp else 48.dp).toPx() }
+                assertEquals((viewport - margins) / columns,
+                    image.fetchSemanticsNode().boundsInRoot.width, 2f)
+            }
+            assertArtworkWidth("Genesis", 1)
+            compose.onNodeWithContentDescription("Two images per row").performClick()
+            assertArtworkWidth("Genesis", 2)
+            compose.runOnIdle { library.value = false }
+            assertArtworkWidth("Chapter 1 illustration", 2)
+            compose.onNodeWithContentDescription("One image per row").performClick()
+            assertArtworkWidth("Chapter 1 illustration", 1)
+        } finally {
+            prefs.edit().putInt("columns", previous).commit()
+        }
+    }
     private val book = Book(1, "genesis", "Genesis", "ఆదికాండము", null, "OT", "Pentateuch", 50, "CREATION & FALL")
     private val anchors = listOf(ChapterAnchor(bookId=1, chapter=1, word="LIGHT", scene="God creates light."),
         ChapterAnchor(bookId=1, chapter=2, word="GARDEN", scene="God plants a garden."))
@@ -88,7 +142,7 @@ class LibraryGuideDesignTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Show anchor"))
         compose.onAllNodesWithText("Show anchor").onFirst().performScrollTo().performClick()
         compose.onNodeWithText("LIGHT").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Chapter 1 illustration").assertExists()
+        compose.onNodeWithContentDescription("Read chapter 1").assertHasClickAction()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Practice chapter chain"))
         compose.onNodeWithText("Practice chapter chain").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Close drill").assertIsDisplayed()

@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
 import com.example.telugubible.util.CueLevel
 import com.example.telugubible.util.CueUtils
 
@@ -19,15 +20,10 @@ fun TypingMode(text: String, onAttempt: (accuracy: Int, committed: String) -> Un
     val focus = LocalFocusManager.current
     Column(modifier.fillMaxWidth().then(if (scrollInternally) Modifier.verticalScroll(rememberScrollState()) else Modifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!isChecked) {
-            val cue = remember(text) { CueUtils.cueString(text, CueLevel.FIRST_LETTERS) }
-            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("First-letter cue", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(cue, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            Text("Type from memory. Check when you finish.", style = MaterialTheme.typography.bodyLarge)
             OutlinedTextField(
-                value = input, onValueChange = { input = it }, label = { Text("Your answer") },
+                value = input, onValueChange = { input = it.take(20000) }, label = { Text("Your answer") },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 placeholder = { Text("Type the verse from memory") }, minLines = 4, maxLines = 8,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp)
             )
@@ -36,7 +32,8 @@ fun TypingMode(text: String, onAttempt: (accuracy: Int, committed: String) -> Un
                 isChecked = true
                 focus.clearFocus()
                 onAttempt(computed.accuracy, input)
-            }, enabled = input.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Check") }
+            }, enabled = input.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Check answer") }
+            Text("Capitalization and punctuation do not count against you.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             val score = remember(text, input) { CueUtils.scoreAttempt(text, input) }
             ReviewAnswer(text, input, score.accuracy, showWordDiff = true)

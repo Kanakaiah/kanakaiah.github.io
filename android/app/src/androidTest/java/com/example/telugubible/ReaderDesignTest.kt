@@ -30,6 +30,28 @@ import java.io.File
 class ReaderDesignTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun compactNavigationKeepsTouchTargetsAndBoundaries() {
+        val atEnd = mutableStateOf(false)
+        var nextCount = 0
+        var previousCount = 0
+        compose.setContent { RemoraTheme("white") {
+            ReaderChapterNavigation(1, atEnd.value, !atEnd.value,
+                { previousCount++ }, { nextCount++; atEnd.value = true }, {}, 0.5f,
+                Modifier.width(320.dp))
+        } }
+        val previous = compose.onNodeWithContentDescription("Previous")
+        val next = compose.onNodeWithContentDescription("Next")
+        previous.assertIsNotEnabled()
+        val bounds = next.fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.width >= with(compose.density) { 48.dp.toPx() } - 1f)
+        assertTrue(bounds.height >= with(compose.density) { 48.dp.toPx() } - 1f)
+        val progress = compose.onNodeWithContentDescription("Chapter reading progress").fetchSemanticsNode().boundsInRoot
+        assertEquals(bounds.center.y, progress.center.y, 1f)
+        next.performClick().assertIsNotEnabled()
+        previous.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, nextCount); assertEquals(1, previousCount) }
+    }
+
     @Test fun compactReaderSupportsLargeTextPalettesAndActions() {
         val palette = mutableStateOf("white")
         val telugu = mutableStateOf(false)

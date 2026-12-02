@@ -21,6 +21,7 @@ import com.example.telugubible.data.model.VerseSearchResult
 import com.example.telugubible.util.KjvVersification
 import java.io.File
 import java.io.FileOutputStream
+import org.json.JSONObject
 
 data class PresetVerseEntry(
     val bookId: Int,
@@ -54,6 +55,15 @@ class BibleDatabaseHelper(val context: Context) :
 
     @Volatile
     private var cachedBooksMap: Map<Int, Book>? = null
+
+    private val bsbLookupCorrections: JSONObject by lazy {
+        context.assets.open("bsb_lookup_corrections.json").bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+    }
+
+    fun bsbTextForLookup(bookId: Int, chapter: Int, verse: Int, original: String?): String? {
+        val key = "$bookId:$chapter:$verse"
+        return if (bsbLookupCorrections.has(key)) bsbLookupCorrections.getString(key) else original
+    }
 
     init {
         copyDatabaseIfNeeded()
@@ -278,6 +288,30 @@ class BibleDatabaseHelper(val context: Context) :
         return null
     }
 
+    fun searchVersesInVersion(query: String, version: String, limit: Int = 40): List<VerseSearchResult> {
+        val column = when (version) { "TELIRV" -> "v.text_te"; "TBSI" -> "v.text_ta"; else -> "v.text_en" }
+        val found = mutableListOf<VerseSearchResult>()
+        // BSB's original database text can contain notes in the middle of a
+        // sentence, so SQL LIKE on that text alone would miss valid matches
+        // in the corrected verse. Match against the text Lookup displays.
+        val predicate = if (version == "BSB") "$column IS NOT NULL" else "$column LIKE ?"
+        val args = if (version == "BSB") emptyArray() else arrayOf("%${query.trim()}%")
+        val sql = "SELECT v.id, v.book_id, b.book_key, b.name_en, b.name_te, v.chapter, v.verse, v.text_te, v.text_en, v.text_ta FROM verses v JOIN books b ON v.book_id = b.id WHERE $predicate ORDER BY v.book_id, v.chapter, v.verse"
+        val headingPattern = Regex("<b\\b[^>]*>[\\s\\S]*?</b>", RegexOption.IGNORE_CASE)
+        val tagPattern = Regex("<[^>]+>")
+        readableDatabase.rawQuery(sql, args).use { c ->
+            while (c.moveToNext() && found.size < limit) {
+                val raw = c.getString(when (version) { "TELIRV" -> 7; "TBSI" -> 9; else -> 8 }) ?: continue
+                val selected = if (version == "BSB") bsbTextForLookup(c.getInt(1), c.getInt(5), c.getInt(6), raw) ?: continue else raw
+                val clean = selected.replace(headingPattern, " ").replace(tagPattern, "")
+                    .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+                if (!clean.contains(query.trim(), ignoreCase = true)) continue
+                found.add(VerseSearchResult(id = c.getLong(0), bookId = c.getInt(1), bookKey = c.getString(2), bookNameEn = c.getString(3), bookNameTe = c.getString(4), chapter = c.getInt(5), verse = c.getInt(6), textTe = if (c.isNull(7)) null else c.getString(7), textEn = if (version == "BSB") selected else if (c.isNull(8)) null else c.getString(8), textTa = if (c.isNull(9)) null else c.getString(9)))
+            }
+        }
+        return found
+    }
+
     fun searchVerses(query: String, limit: Int = 40): List<VerseSearchResult> {
         val list = mutableListOf<VerseSearchResult>()
         if (query.isBlank()) return list
@@ -354,9 +388,9 @@ class BibleDatabaseHelper(val context: Context) :
         list.add(
             PresetCollection(
                 id = "key_verses_66",
-                title = "66 Key Verses",
-                description = "One foundational key verse from every book of the Bible (Genesis to Revelation).",
-                count = 66
+                title = "Key Verses (66 Books)",
+                description = "Key passages from every book of the Bible (Genesis to Revelation).",
+                count = getPresetVerseEntries("key_verses_66").size
             )
         )
         val db = readableDatabase
@@ -436,15 +470,21 @@ class BibleDatabaseHelper(val context: Context) :
                 while (it.moveToNext()) {
                     val bId = it.getInt(0)
                     val ref = it.getString(1) ?: ""
-                    val parsed = com.example.telugubible.util.ScriptureRefParser.parseReferences(ref, books)
-                    if (parsed.isNotEmpty()) {
-                        val p = parsed.first()
+                    val book = requireNotNull(books.find { book -> book.id == bId }) { "Unknown book for key verse: $ref" }
+                    // Guide entries can store only chapter:verse; the row supplies the book.
+                    val qualifiedRef = if (Regex("^\\d+[:.]").containsMatchIn(ref.trim())) "${book.nameEn} ${ref.trim()}" else ref
+                    val parsed = com.example.telugubible.util.ScriptureRefParser.parseReferences(qualifiedRef, books)
+                    require(parsed.isNotEmpty() && parsed.all { p -> p.bookId == bId }) {
+                        "Cannot read key verse: ${book.nameEn} ($ref). Collection was not imported."
+                    }
+                    for (p in parsed) {
                         val endVerse = if (p.verseEnd > p.verseStart) p.verseEnd else null
                         list.add(PresetVerseEntry(bId, p.chapter, p.verseStart, endVerse, ref))
                     }
                 }
             }
-            if (list.isNotEmpty()) return list
+            require(list.isNotEmpty()) { "The key verse collection is empty. Collection was not imported." }
+            return list
         }
 
         val cursor = db.rawQuery(

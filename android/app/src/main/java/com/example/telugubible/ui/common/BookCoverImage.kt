@@ -24,20 +24,31 @@ import com.example.telugubible.theme.RemoraCardBgElevated
 import com.example.telugubible.theme.RemoraTextMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 object BookCoverLoader {
-    private val memoryCache = mutableMapOf<String, ImageBitmap>()
+    private val memoryCache = ConcurrentHashMap<String, ImageBitmap>()
 
-    suspend fun loadCover(context: Context, bookKey: String): ImageBitmap? {
+    suspend fun loadCover(context: Context, bookKey: String, maxDecodeDimension: Int? = null): ImageBitmap? {
         val key = bookKey.lowercase().trim()
-        memoryCache[key]?.let { return it }
+        val cacheKey = if (maxDecodeDimension == null) key else "$key@$maxDecodeDimension"
+        memoryCache[cacheKey]?.let { return it }
 
         return withContext(Dispatchers.IO) {
             try {
+                val options = BitmapFactory.Options().apply { inSampleSize = 1 }
+                if (maxDecodeDimension != null) {
+                    options.inJustDecodeBounds = true
+                    context.assets.open("books/$key.png").use { BitmapFactory.decodeStream(it, null, options) }
+                    options.inJustDecodeBounds = false
+                    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > maxDecodeDimension.coerceAtLeast(1)) {
+                        options.inSampleSize *= 2
+                    }
+                }
                 context.assets.open("books/$key.png").use { stream ->
-                    val bitmap = BitmapFactory.decodeStream(stream)
+                    val bitmap = BitmapFactory.decodeStream(stream, null, options) ?: return@withContext null
                     val imgBitmap = bitmap.asImageBitmap()
-                    memoryCache[key] = imgBitmap
+                    memoryCache[cacheKey] = imgBitmap
                     imgBitmap
                 }
             } catch (e: Exception) {
@@ -51,13 +62,15 @@ object BookCoverLoader {
 fun BookCoverImage(
     bookKey: String,
     contentDescription: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    maxDecodeDimension: Int? = null
 ) {
     val context = LocalContext.current
-    var imageBitmap by remember(bookKey) { mutableStateOf<ImageBitmap?>(null) }
+    var imageBitmap by remember(bookKey, maxDecodeDimension) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(bookKey) {
-        imageBitmap = BookCoverLoader.loadCover(context, bookKey)
+    LaunchedEffect(bookKey, maxDecodeDimension) {
+        imageBitmap = BookCoverLoader.loadCover(context, bookKey, maxDecodeDimension)
     }
 
     if (imageBitmap != null) {
@@ -65,7 +78,7 @@ fun BookCoverImage(
             bitmap = imageBitmap!!,
             contentDescription = contentDescription,
             modifier = modifier,
-            contentScale = ContentScale.Crop,
+            contentScale = contentScale,
             alignment = Alignment.TopCenter
         )
     } else {

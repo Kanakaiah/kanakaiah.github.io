@@ -6,11 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScriptureRefParserTest {
+    @org.junit.Test
+    fun chapterOnlyReferenceIncludesAllVerses() {
+        val ref = ScriptureRefParser.parseChapterReference("Jn 3")!!
+        org.junit.Assert.assertEquals(43, ref.bookId)
+        org.junit.Assert.assertEquals(3, ref.chapter)
+        org.junit.Assert.assertEquals(1, ref.verseStart)
+        org.junit.Assert.assertEquals(Int.MAX_VALUE, ref.verseEnd)
+    }
 
     private val mockBooks = listOf(
         Book(1, "GEN", "Genesis", "ఆదికాండము", null, "OT", "Law", 50),
         Book(40, "MAT", "Matthew", "మత్తయి", null, "NT", "Gospels", 28),
-        Book(43, "JHN", "John", "యోహాను", null, "NT", "Gospels", 21),
+        Book(43, "JHN", "John", "యోహాను", "யோவான்", "NT", "Gospels", 21),
         Book(45, "ROM", "Romans", "రోమీయులకు", null, "NT", "Pauline", 16),
         Book(46, "1CO", "1 Corinthians", "1 కొరింథీయులకు", null, "NT", "Pauline", 16)
     )
@@ -90,6 +98,14 @@ class ScriptureRefParserTest {
         assertEquals(1, refs[0].chapter)
         assertEquals(1, refs[0].verseStart)
         assertEquals(1, refs[0].verseEnd)
+    }
+
+    @Test
+    fun tamilBookNamesWorkForChaptersAndVerses() {
+        assertEquals(43, ScriptureRefParser.parseChapterReference("யோவான் 3", mockBooks)?.bookId)
+        val verse = ScriptureRefParser.parseReferences("யோவான் 3:16", mockBooks).single()
+        assertEquals(43, verse.bookId)
+        assertEquals(16, verse.verseStart)
     }
 
     @Test

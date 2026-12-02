@@ -34,7 +34,7 @@ fun FirstLetterMode(
     previouslySeen: List<Int> = emptyList(),
     onSeenChanged: (Set<Int>, Int) -> Unit = { _, _ -> }
 ) {
-    val scrollState = rememberScrollState()
+    var tryingWithoutHints by rememberSaveable(text) { mutableStateOf(false) }
 
     // Tokenize text into words preserving word boundaries
     val rawWords = remember(text) {
@@ -65,19 +65,11 @@ fun FirstLetterMode(
 
     val revealedRatio = if (rawWords.isNotEmpty()) totalRevealedCount.toFloat() / rawWords.size else 0f
 
-    // Grade ceiling based on hint reveal
-    val gradeCeilingLabel = when {
-        revealedRatio <= 0.05f -> "Easy (5)"
-        revealedRatio <= 0.25f -> "Good (4)"
-        revealedRatio <= 0.75f -> "Hard (3)"
-        else -> "Again (1)"
-    }
-
     Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!tryingWithoutHints) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
                 hintLevel = if (hintLevel >= 4) 0 else hintLevel + 1
                 val count = ceil(rawWords.size * (hintLevel * 0.25f)).toInt().coerceAtMost(rawWords.size)
@@ -88,16 +80,15 @@ fun FirstLetterMode(
                 Text(if (hintLevel == 0) "Hint" else if (hintLevel < 4) "Hint $hintLevel/4" else "Full hint")
             }
             Text(
-                if (totalRevealedCount == 0) "Recite from first letters" else "$totalRevealedCount of ${rawWords.size} words seen · Highest grade: $gradeCeilingLabel",
+                "$totalRevealedCount words revealed · Practice with help",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         // Free-Flow Passage Display (Unconstrained canvas, full screen space like Immerse mode)
-        Box(
+        if (tryingWithoutHints) Text("Recall the whole passage without the initials.", style = MaterialTheme.typography.titleLarge)
+        else Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scrollState)
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.TopStart
         ) {
@@ -109,7 +100,7 @@ fun FirstLetterMode(
                 rawWords.forEachIndexed { index, word ->
                     val revealed = isWordRevealed(index)
                     val cuedWord = remember(word) {
-                        CueUtils.cueString(word, CueLevel.FIRST_LETTERS)
+                        initialCue(word)
                     }
 
                     Surface(
@@ -148,14 +139,14 @@ fun FirstLetterMode(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Tap any word to peek if you get stuck during recitation",
-                fontSize = 11.sp,
+                    text = if (tryingWithoutHints) "This is still assisted practice. Check unaided recall in a later session." else "Tap an initial for help, then try the passage without hints.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = RemoraTextMuted,
                 textAlign = TextAlign.Center
             )
 
             Button(
-                onClick = { onComplete(revealedRatio) },
+                onClick = { if (tryingWithoutHints) onComplete(revealedRatio) else tryingWithoutHints = true },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = RemoraAccent,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -166,12 +157,13 @@ fun FirstLetterMode(
                     .heightIn(min = 48.dp)
             ) {
                 Text(
-                    text = "Done Reciting — Check Recall",
+                    text = if (tryingWithoutHints) "Check passage" else "Try without hints",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
+        if (tryingWithoutHints) TextButton(onClick = { tryingWithoutHints = false }, modifier = Modifier.fillMaxWidth()) { Text("Return to initials") }
     }
 }

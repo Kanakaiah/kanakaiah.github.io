@@ -17,5 +17,6 @@ data class AppSettings(
     val showCrossRefMarkers: Boolean = true,
     val intervalScale: Double = 1.0,
     val lineSpacing: String = "normal", // "tight", "normal", "roomy"
-    val bionicIntensity: String = "medium" // "light", "medium", "strong"
+    val bionicIntensity: String = "medium", // "light", "medium", "strong"
+    val continueChapters: Boolean = true
 )

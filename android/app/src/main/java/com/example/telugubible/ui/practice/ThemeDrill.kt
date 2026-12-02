@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
@@ -49,16 +50,21 @@ internal fun ThemeDrillContent(
             state.isLoading -> CircularProgressIndicator()
             state.isFinished || state.queue.isEmpty() -> PracticeEndCard(state.queue.isEmpty(), "Theme practice complete", onRestart, onExit, "Back to Today")
             else -> state.currentItem?.let { item ->
-                cover(item.book)
-                Text(item.book.nameEn, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif))
+                var withCue by rememberSaveable(item.book.id) { mutableStateOf(false) }
+                if (state.isRevealed || withCue) cover(item.book)
+                Text(item.book.nameEn, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
                 if (state.isRevealed) {
                     StudyAnswerCard("Book theme", item.book.themeWord, item.book.subtitle, item.book.keyWord)
-                    ReviewGrades(5, onGrade, enabled = !state.isGrading && state.gradingError == null)
+                    if (withCue) {
+                        Text("Practiced with an image cue. Recall it without help in a later review.", style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = onSkip, enabled = !state.isGrading) { Text("Continue without grading") }
+                    } else ReviewGrades(5, onGrade, enabled = !state.isGrading && state.gradingError == null)
                     if (state.isGrading) Text("Saving review…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     state.gradingError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 } else {
                     Text("What is this book’s theme?", style = MaterialTheme.typography.bodyLarge)
                     Button(onClick = onReveal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Show theme") }
+                    if (!withCue) TextButton(onClick = { withCue = true }) { Text("Show image cue") }
                 }
                 TextButton(onClick = onSkip, enabled = !state.isGrading && state.gradingError == null) { Text("Skip without grading") }
             }

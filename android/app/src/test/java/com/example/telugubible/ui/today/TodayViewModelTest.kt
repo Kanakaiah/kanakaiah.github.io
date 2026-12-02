@@ -9,6 +9,8 @@ import com.example.telugubible.data.repository.BibleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -57,6 +59,32 @@ class TodayViewModelTest {
         if (::userDbHelper.isInitialized) userDbHelper.close()
         application.deleteDatabase(UserDatabaseHelper.USER_DB_NAME)
         application.deleteDatabase(BibleDatabaseHelper.STATIC_DB_NAME)
+    }
+
+    @Test
+    fun collectionProgressRemainsUntilLibraryIsReady() = runTest(testDispatcher) {
+        repository.saveAppSettings(repository.getAppSettings().copy(bibleVersion = "BSB"))
+        val viewModel = TodayViewModel(application, repository)
+        advanceUntilIdle()
+        val states = mutableListOf<TodayUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { states.add(it) }
+        }
+        viewModel.addCollection("well_known")
+        assertNotNull(viewModel.uiState.value.addingProgress)
+        viewModel.addCollection("top_100") // Ignore a second tap while busy.
+        advanceUntilIdle()
+        assertTrue(states.any { it.addingProgress?.stage == "Saving passages" })
+        assertTrue(states.any { it.addingProgress?.stage == "Refreshing your library" })
+        val started = states.indexOfFirst { it.addingProgress != null }
+        val completed = states.drop(started).first { it.addingProgress == null }
+        assertFalse(completed.isLoading)
+        // The preset includes both 2 Cor 5:17 and 5:17-19; the latter covers both.
+        assertEquals(74, completed.verses.size)
+        assertEquals(74, completed.collections.first { it.name == "Well-Known" }.totalCount)
+        assertTrue(completed.collections.any { it.name == "Well-Known" })
+        assertFalse(completed.collections.any { it.name == "Top 100" })
+        assertTrue(completed.messageBanner.orEmpty().contains("74 passages"))
     }
 
     @Test
@@ -188,6 +216,20 @@ class TodayViewModelTest {
         assertEquals(1, state.masteryByBook[1]?.secure)
         assertEquals(1, state.dueChaptersByBook[1])
         assertEquals(1, state.dueThemesCount)
+    }
+
+    @Test
+    fun collectionCompletionSeparatesNewAndAlreadySavedPassages() = runTest(testDispatcher) {
+        repository.saveAppSettings(repository.getAppSettings().copy(bibleVersion = "BSB"))
+        val viewModel = TodayViewModel(application, repository)
+        advanceUntilIdle()
+        viewModel.addCollection("key_verses_66")
+        advanceUntilIdle()
+        assertEquals("Key Verses (66 Books): 207 passages · 207 new · 0 already saved.", viewModel.uiState.value.messageBanner)
+        assertNull(viewModel.uiState.value.addingProgress)
+        viewModel.addCollection("key_verses_66")
+        advanceUntilIdle()
+        assertEquals("Key Verses (66 Books): 207 passages · 0 new · 207 already saved.", viewModel.uiState.value.messageBanner)
     }
 
     @Test

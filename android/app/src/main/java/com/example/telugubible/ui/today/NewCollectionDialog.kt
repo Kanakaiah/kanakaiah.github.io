@@ -18,11 +18,12 @@ internal fun NewCollectionDialog(
 ) {
     var collectionName by rememberSaveable { mutableStateOf("") }
     var showSuggestions by rememberSaveable { mutableStateOf(false) }
-    val suggestions = listOf("66 Key Verses", "Top 100", "Well-Known", "Anxiety", "Peace", "Courage", "Faith & Trust", "Salvation")
+    val suggestions = listOf("Key Verses (66 Books)", "Top 100", "Well-Known", "Anxiety", "Peace", "Courage", "Faith & Trust", "Salvation")
     val name = collectionName.trim()
     val duplicate = name.isNotEmpty() && existingNames.any { it.equals(name, ignoreCase = true) }
     fun findPreset(value: String): String? = presetCollections.firstOrNull {
-        it.title.equals(value, ignoreCase = true) || (value.equals("Top 100", ignoreCase = true) && it.id == "top_100")
+        it.title.equals(value, ignoreCase = true) || (value.equals("Top 100", ignoreCase = true) && it.id == "top_100") ||
+            (value.equals("66 Key Verses", ignoreCase = true) && it.id == "key_verses_66")
     }?.id ?: if (value.equals("Top 100", ignoreCase = true)) "top_100" else null
 
     AlertDialog(onDismissRequest = onDismiss,

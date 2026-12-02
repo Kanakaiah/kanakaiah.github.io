@@ -48,6 +48,28 @@ class BibleRepositoryTest {
     }
 
     @Test
+    fun memoryRangesAndSavedVersesExcludeHeadings() = runTest {
+        repository.saveAppSettings(repository.getAppSettings().copy(bibleVersion = "LSB"))
+        val cases = listOf(
+            Triple(19, 14, "<b>There Is No One Who Does Good</b><br/>For the choir director. Of David.The wicked fool says"),
+            Triple(19, 32, "<b>You Forgave the Iniquity of My Sin</b><br/>Of David. A Maskil.How blessed is he"),
+            Triple(43, 1, "<b>The Deity of Jesus Christ</b><br/>In the beginning was the Word")
+        )
+        for ((book, chapter, text) in cases) {
+            userDbHelper.saveCachedVerses("LSB", book, chapter, listOf(
+                com.example.telugubible.data.model.Verse(book * 1000000L + chapter * 1000L + 1, book, chapter, 1, null, text),
+                com.example.telugubible.data.model.Verse(book * 1000000L + chapter * 1000L + 2, book, chapter, 2, null, "Second verse")
+            ))
+            repository.addUserVerse(book, chapter, 1, if (chapter == 32) 2 else null)
+            val preview = repository.fetchVerseRange("LSB", book, chapter, 1, if (chapter == 32) 2 else 1).joinToString("\n\n") { it.second }
+            assertFalse(preview.contains("<b>"))
+            assertFalse(preview.contains("Of David"))
+            val saved = repository.getUserMemoryVerses().first { it.bookId == book && it.chapter == chapter }
+            assertEquals(preview, saved.textEn)
+        }
+    }
+
+    @Test
     fun testRepositoryUserVerseLifecycle() = runTest {
         // Initially empty
         val initialVerses = repository.getUserMemoryVerses()
@@ -89,6 +111,47 @@ class BibleRepositoryTest {
         // Remove verse
         repository.removeUserVerse(v.id)
         assertTrue(repository.getUserMemoryVerses().isEmpty())
+    }
+
+    @Test
+    fun keyCollectionRepairsLegacyImportAcrossEveryBookWithoutResettingProgress() = runTest {
+        repository.saveAppSettings(repository.getAppSettings().copy(bibleVersion = "BSB"))
+        val entries = bibleDbHelper.getPresetVerseEntries("key_verses_66")
+        assertEquals(207, entries.size)
+        assertEquals((1..66).toSet(), entries.map { it.bookId }.toSet())
+        assertEquals(207, repository.getPresetCollections().single { it.id == "key_verses_66" }.count)
+        assertTrue(entries.any { it.bookId == 19 && it.chapter == 119 && it.startVerse == 11 })
+        assertTrue(entries.any { it.bookId == 25 && it.chapter == 3 && it.startVerse == 22 && it.endVerse == 23 })
+        assertTrue(entries.any { it.bookId == 57 && it.startVerse == 10 })
+        assertTrue(entries.any { it.bookId == 57 && it.startVerse == 16 })
+        val legacy = entries.filter { it.bookId !in 18..39 && !(it.bookId == 57 && it.startVerse == 16) }
+        assertEquals(129, legacy.size)
+        legacy.forEach { repository.addUserVerse(it.bookId, it.chapter, it.startVerse, it.endVerse) }
+        val first = userDbHelper.getUserVerses().first()
+        repository.gradeUserVerse(first.id, 4)
+        val before = userDbHelper.getUserVerses().single { it.id == first.id }
+        val progress = mutableListOf<Pair<Int, Int>>()
+        assertEquals(78, repository.addPresetCollection("key_verses_66") { current, total -> progress += current to total })
+        assertEquals(207 to 207, progress.last())
+        assertEquals(207, userDbHelper.getUserVerses().size)
+        assertEquals(before, userDbHelper.getUserVerses().single { it.id == first.id })
+        val topic = repository.getTopics().single { it.name == "Key Verses (66 Books)" }
+        assertTrue(userDbHelper.getUserVerses().all { topic.id in userDbHelper.getTopicIdsForVerse(it.id) })
+        assertEquals(0, repository.addPresetCollection("key_verses_66"))
+        assertEquals(207, userDbHelper.getUserVerses().size)
+    }
+
+    @Test
+    fun invalidKeyReferenceFailsBeforeWritingAnyPassages() = runTest {
+        bibleDbHelper.writableDatabase.execSQL("UPDATE guide_key_verses SET ref = 'invalid reference' WHERE id = (SELECT MAX(id) FROM guide_key_verses)")
+        try {
+            repository.addPresetCollection("key_verses_66")
+            org.junit.Assert.fail("Malformed collection must not be partially imported")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message.orEmpty().contains("Cannot read key verse"))
+        }
+        assertTrue(userDbHelper.getUserVerses().isEmpty())
+        assertTrue(repository.getTopics().isEmpty())
     }
 
     @Test

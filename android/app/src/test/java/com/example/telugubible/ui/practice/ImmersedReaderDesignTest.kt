@@ -28,6 +28,7 @@ class ImmersedReaderDesignTest {
     @get:Rule(order = 0) val registerActivity = TestRule { base, _ -> object : Statement() {
         override fun evaluate() {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            context.getSharedPreferences("immerse_appearance", Context.MODE_PRIVATE).edit().clear().commit()
             shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
             base.evaluate()
         }
@@ -61,8 +62,12 @@ class ImmersedReaderDesignTest {
         compose.onNodeWithText("Reveal sentence 1").performClick()
         compose.runOnIdle { assertEquals(5, exposed.size); assertEquals(8, total) }
         compose.onNodeWithText("In the beginning God created.").assertIsDisplayed()
-        compose.onNodeWithText("Hide controls").performClick()
-        compose.onNodeWithText("Show controls").assertIsDisplayed().performClick()
+        val beforeFocus = compose.onNodeWithTag("immerse-text-viewport").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithContentDescription("Hide controls").performClick()
+        assertEquals(beforeFocus, compose.onNodeWithTag("immerse-text-viewport").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithContentDescription("Exit immersive reader").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Read aloud").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show controls").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Exit immersive reader").performClick()
         compose.runOnIdle { assertTrue(stopped > 0) }
     }
@@ -73,6 +78,59 @@ class ImmersedReaderDesignTest {
         assertTrue(result.contains("\n"))
         assertTrue(result.contains("God & light"))
         assertFalse(result.contains("123"))
+    }
+
+    @Test fun readingBoundariesPreservePunctuationAndSplitClauses() {
+        val samples = listOf(
+            "Jesus wept.",
+            "And he said, \"Let there be light.\" And there was light.",
+            "He spoke; they listened, and followed: all of them.",
+            "Mr. Smith read St. John 3:16. Then he paused.",
+            "A fragment without a full stop",
+            "First sentence.\n\nSecond sentence! Third?",
+            "ఆదియందు దేవుడు భూమ్యాకాశములను సృజించెను. దేవుడు వెలుగు కలుగునుగాక అనెను.",
+            "ஆதியிலே தேவன் வானத்தையும் பூமியையும் சிருஷ்டித்தார். வெளிச்சம் உண்டாகக்கடவது என்றார்.",
+            ""
+        )
+        samples.forEach { assertEquals(it, readingSentences(it).joinToString("")) }
+        assertEquals(listOf("He spoke;", "they listened,", "and followed: all of them."), readingSentences(samples[2]).map { it.trim() })
+        assertEquals(listOf("Mr. Smith read St. John 3:16.", "Then he paused."), readingSentences(samples[3]).map { it.trim() })
+        assertEquals(listOf("First sentence.", "Second sentence!", "Third?"), readingSentences(samples[5]).map { it.trim() })
+        assertEquals(2, readingSentences(samples[6]).size)
+        assertEquals(2, readingSentences(samples[7]).size)
+    }
+
+    @Test fun phraseBreaksKeepNumbersQuotesAndSourceWhitespace() {
+        val samples = mapOf(
+            "One,two;three." to listOf("One,", "two;", "three."),
+            "There were 1,000 people, and 2,500 more; all heard." to listOf("There were 1,000 people,", "and 2,500 more;", "all heard."),
+            "He said \"Come,\" then waited;\n\nall followed." to listOf("He said \"Come,\"", "then waited;", "all followed."),
+            "First,; second;  " to listOf("First,;", "second;"),
+            "దేవుడు పలికెను, వెలుగు కలిగెను; అది మంచిది." to listOf("దేవుడు పలికెను,", "వెలుగు కలిగెను;", "అది మంచిది."),
+            "தேவன் சொன்னார், வெளிச்சம் உண்டாயிற்று; அது நல்லது." to listOf("தேவன் சொன்னார்,", "வெளிச்சம் உண்டாயிற்று;", "அது நல்லது.")
+        )
+        samples.forEach { (source, expected) ->
+            val blocks = readingSentences(source)
+            assertEquals(source, blocks.joinToString(""))
+            assertEquals(expected, blocks.map { it.trim() })
+        }
+    }
+
+    @Test fun unmaskedSentenceBlocksAndPlayingStopSurviveFocus() {
+        val item = UserMemoryVerse(id = 1, bookId = 1, bookNameEn = "Genesis", chapter = 1, verse = 1,
+            textEn = "First sentence. Second sentence.")
+        var playing by mutableStateOf(false)
+        compose.setContent { RemoraTheme("white") {
+            ImmersedReader(item, 0, 2, {}, {}, {}, playing, { playing = !playing }, {})
+        } }
+        compose.onNodeWithText("First sentence. Second sentence.").assertExists()
+        compose.onNodeWithContentDescription("Read aloud").performClick()
+        compose.onNodeWithContentDescription("Hide controls").performClick()
+        compose.onNodeWithContentDescription("Next verse").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop reading aloud").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Read aloud").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show controls").performClick()
+        compose.onNodeWithContentDescription("Reading appearance").assertIsDisplayed()
     }
 
     @Test fun wordMappingExcludesHeadingsAndKeepsRepeatedAndInlineWords() {

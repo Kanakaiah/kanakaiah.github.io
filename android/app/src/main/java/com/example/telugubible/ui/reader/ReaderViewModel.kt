@@ -121,13 +121,26 @@ data class ReaderUiState(
     val showVerseNumbers: Boolean = true,
     val showParagraphMarks: Boolean = true,
     val showCrossRefMarkers: Boolean = true,
-    val showReadingOptions: Boolean = false
+    val showReadingOptions: Boolean = false,
+    val continueChapters: Boolean = true,
+    val chapterWindow: List<ReaderChapter> = emptyList(),
+    val navigationId: Int = 0,
+    val navigationVerse: Int? = null,
+    val visibleVerse: Int? = null,
+    val chapterError: String? = null,
+    val loadingEdges: Set<Int> = emptySet(),
+    val edgeErrors: Map<Int, String> = emptyMap(),
+    val audioPosition: ReadingPosition? = null,
+    val followAudio: Boolean = true,
+    val audioBuffering: Boolean = false,
+    val audioContinuationError: String? = null
 )
 
 class ReaderViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: BibleRepository = BibleRepository(application),
-    private val kjvService: KjvService = KjvService()
+    private val kjvService: KjvService = KjvService(),
+    private val playback: StateFlow<com.example.telugubible.util.BackgroundListenState> = BackgroundListenService.state
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(ReaderUiState())
@@ -135,6 +148,15 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private var chapterLoadJob: Job? = null
     private val positionCommitMutex = Mutex()
+    private val edgeJobs = mutableMapOf<Int, Job>()
+    private var navigationGeneration = 0
+    private var positionJob: Job? = null
+    private var retryNavigation: (() -> Unit)? = null
+    private var loadingForAudio = false
+    private var audioRetryJob: Job? = null
+    private var versionSaveJob: Job? = null
+    private var requestedVersion: String? = null
+    private val versionCommitMutex = Mutex()
 
     init {
         loadInitialData()
@@ -144,26 +166,37 @@ class ReaderViewModel @JvmOverloads constructor(
     private fun observeTts() {
         viewModelScope.launch {
             var requestedSource: String? = null
-            BackgroundListenService.state.collect { tts ->
+            playback.collect { tts ->
                 val parts = tts.source.split(':')
                 val bookId = parts.getOrNull(1)?.toIntOrNull()
                 val chapter = parts.getOrNull(2)?.toIntOrNull()
+                val owns = parts.firstOrNull() == "reader" && bookId != null && chapter != null
+                val position = if (owns) ReadingPosition(bookId, chapter, tts.itemId.toInt().takeIf { it > 0 }) else null
+                _uiState.update {
+                    it.copy(isTtsSpeaking = owns && tts.playing,
+                        audioPosition = position,
+                        audioBuffering = owns && tts.buffering,
+                        audioContinuationError = if (owns && it.audioBuffering && tts.error != null) tts.error
+                            else if (tts.playing) null else it.audioContinuationError,
+                        visibleVerse = if (owns && tts.playing && it.followAudio && bookId == it.currentBook?.id && chapter == it.currentChapter) position?.verse else it.visibleVerse,
+                        activeTtsVerse = if (owns && tts.playing && bookId == it.currentBook?.id && chapter == it.currentChapter) position?.verse else null,
+                        toastMessage = if (owns && tts.error != null) tts.error else it.toastMessage)
+                }
+                if (!tts.playing && loadingForAudio) {
+                    chapterLoadJob?.cancel()
+                    loadingForAudio = false
+                    _uiState.update { it.copy(isLoading = false) }
+                }
+                if (owns && tts.playing && position != null && _uiState.value.followAudio)
+                    persistVisiblePosition(position)
                 val current = _uiState.value
-                if (tts.playing && parts.firstOrNull() == "reader" && bookId != null && chapter != null &&
-                    current.currentBook != null && tts.source != requestedSource) {
+                if (owns && tts.playing && current.followAudio && current.currentBook != null && tts.source != requestedSource) {
                     requestedSource = tts.source
                     if (current.currentBook.id != bookId || current.currentChapter != chapter) {
-                        selectBookAndChapterById(bookId, chapter)
+                        loadChapter(bookId, chapter, continuous = true, audio = true, targetVerse = position?.verse)
                     }
                 }
-                _uiState.update {
-                    val ownsPlayback = tts.source == "reader:${it.currentBook?.id}:${it.currentChapter}"
-                    it.copy(
-                        isTtsSpeaking = ownsPlayback && tts.playing,
-                        activeTtsVerse = if (ownsPlayback && tts.playing) tts.itemId.toInt() else null,
-                        toastMessage = if (ownsPlayback && tts.error != null) tts.error else it.toastMessage
-                    )
-                }
+                if (!tts.playing) requestedSource = null
             }
         }
     }
@@ -196,53 +229,67 @@ class ReaderViewModel @JvmOverloads constructor(
             }
 
             if (firstBook != null) {
-                val rawVerses = repository.getChapterVerses(firstBook.id, chapter, activeVer)
-                val verses = attachHeadingsIfNeeded(firstBook.id, chapter, activeVer, rawVerses)
-                val breaks = repository.getParagraphBreaks(firstBook.id, chapter)
-                val crossRefCounts = repository.getCrossReferenceCountsForChapter(firstBook.id, chapter)
-                val otQuotes = repository.getOtQuotesForChapter(firstBook.id, chapter)
-                val anchors = repository.getChapterAnchors(firstBook.id)
-                val currentAnchor = anchors.find { it.chapter == chapter }
-                val chapterProgress = repository.getChapterProgress(firstBook.id)[chapter]
-                val userVerses = repository.getUserMemoryVerses()
-                val memorized = extractMemorizedVerseNumbers(userVerses, firstBook.id, chapter)
-                val fontScale = FontSizeScale.fromMultiplier(settings.fontSize)
-                val fontFam = ReaderFontFamily.fromKey(settings.fontFamily)
-                val theme = ReaderTheme.fromKey(settings.theme)
-                val spacing = LineSpacing.fromKey(settings.lineSpacing)
-                val bionicInt = BionicIntensity.fromKey(settings.bionicIntensity)
+                retryNavigation = { loadChapter(firstBook.id, chapter, targetVerse = saved?.verse, version = activeVer) }
+                _uiState.update { it.copy(books = books, topics = topics, currentBook = firstBook,
+                    currentChapter = chapter, activeVersion = activeVer, language = lang, continueChapters = settings.continueChapters) }
+                try {
+                    val rawVerses = repository.getReaderChapter(firstBook.id, chapter, activeVer)
+                    val verses = rawVerses
+                    val breaks = repository.getParagraphBreaks(firstBook.id, chapter)
+                    val crossRefCounts = repository.getCrossReferenceCountsForChapter(firstBook.id, chapter)
+                    val otQuotes = repository.getOtQuotesForChapter(firstBook.id, chapter)
+                    val anchors = repository.getChapterAnchors(firstBook.id)
+                    val currentAnchor = anchors.find { it.chapter == chapter }
+                    val chapterProgress = repository.getChapterProgress(firstBook.id)[chapter]
+                    // Read highlighting metadata without fetching the whole practice library.
+                    val memorized = repository.getMemorizedVerseNumbers(firstBook.id, chapter)
+                    val fontScale = FontSizeScale.fromMultiplier(settings.fontSize)
+                    val fontFam = ReaderFontFamily.fromKey(settings.fontFamily)
+                    val theme = ReaderTheme.fromKey(settings.theme)
+                    val spacing = LineSpacing.fromKey(settings.lineSpacing)
+                    val bionicInt = BionicIntensity.fromKey(settings.bionicIntensity)
 
-                _uiState.update {
-                    it.copy(
-                        books = books,
-                        topics = topics,
-                        currentBook = firstBook,
-                        currentChapter = chapter,
-                        hasSavedReadingPosition = savedBook != null,
-                        activeVersion = activeVer,
-                        language = lang,
-                        verses = verses,
-                        paragraphBreaks = breaks,
-                        crossRefCounts = crossRefCounts,
-                        otQuotes = otQuotes,
-                        currentAnchor = currentAnchor,
-                        chapterProgress = chapterProgress,
-                        memorizedVerses = memorized,
-                        fontSizeScale = fontScale,
-                        readerFontFamily = fontFam,
-                        readerTheme = theme,
-                        lineSpacing = spacing,
-                        bionicIntensity = bionicInt,
-                        bionicReading = settings.bionicReading,
-                        anchorReveal = settings.anchorReveal,
-                        showSectionHeadings = settings.showSectionHeadings,
-                        showVerseNumbers = settings.showVerseNumbers,
-                        showParagraphMarks = settings.showParagraphMarks,
-                        showCrossRefMarkers = settings.showCrossRefMarkers,
-                        anchorWordRevealed = settings.anchorReveal == "always",
-                        showAnchorScene = false,
-                        isLoading = false
-                    )
+                    _uiState.update {
+                        it.copy(
+                            books = books,
+                            topics = topics,
+                            currentBook = firstBook,
+                            currentChapter = chapter,
+                            hasSavedReadingPosition = savedBook != null,
+                            navigationVerse = saved?.verse,
+                            visibleVerse = saved?.verse,
+                            chapterWindow = listOf(ReaderChapter(firstBook, chapter, activeVer, verses, breaks,
+                                crossRefCounts, otQuotes, currentAnchor, chapterProgress, memorized)),
+                            activeVersion = activeVer,
+                            language = lang,
+                            verses = verses,
+                            paragraphBreaks = breaks,
+                            crossRefCounts = crossRefCounts,
+                            otQuotes = otQuotes,
+                            currentAnchor = currentAnchor,
+                            chapterProgress = chapterProgress,
+                            memorizedVerses = memorized,
+                            fontSizeScale = fontScale,
+                            readerFontFamily = fontFam,
+                            readerTheme = theme,
+                            lineSpacing = spacing,
+                            bionicIntensity = bionicInt,
+                            bionicReading = settings.bionicReading,
+                            continueChapters = settings.continueChapters,
+                            anchorReveal = settings.anchorReveal,
+                            showSectionHeadings = settings.showSectionHeadings,
+                            showVerseNumbers = settings.showVerseNumbers,
+                            showParagraphMarks = settings.showParagraphMarks,
+                            showCrossRefMarkers = settings.showCrossRefMarkers,
+                            anchorWordRevealed = settings.anchorReveal == "always",
+                            showAnchorScene = false,
+                            isLoading = false
+                        )
+                    }
+                    if (_uiState.value.isTtsSpeaking) returnToAudio()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(isLoading = false, chapterError = "Couldn't load this chapter. Check your connection and retry.") }
                 }
             }
         }
@@ -267,152 +314,139 @@ class ReaderViewModel @JvmOverloads constructor(
     fun selectBookAndChapter(book: Book, chapter: Int) = loadChapter(book.id, chapter)
 
     suspend fun getPassageVerseNumbers(book: Book, chapter: Int, version: String): List<Int> =
-        repository.getChapterVerses(book.id, chapter, version).map { it.verse }
+        repository.getReaderChapter(book.id, chapter, version).map { it.verse }
 
-    private fun loadChapter(bookId: Int, requestedChapter: Int) {
+    private fun loadChapter(bookId: Int, requestedChapter: Int, continuous: Boolean = false,
+                            audio: Boolean = false, targetVerse: Int? = null, version: String? = null) {
+        if (!audio) stopTts()
+        loadingForAudio = audio
+        navigationGeneration++
+        positionJob?.cancel()
+        edgeJobs.values.forEach { it.cancel() }
+        edgeJobs.clear()
+        retryNavigation = { loadChapter(bookId, requestedChapter, continuous, false, targetVerse, version) }
         originalWordsGeneration++
         originalWordsJob?.cancel()
         val previous = chapterLoadJob
         previous?.cancel()
         chapterLoadJob = viewModelScope.launch {
-            // Let the previous request finish cancellation before loading the next chapter.
-            previous?.join()
-            val books = _uiState.value.books.ifEmpty { repository.getBooks() }
-            val book = books.firstOrNull { it.id == bookId } ?: return@launch
-            val chapter = requestedChapter.coerceIn(1, book.chapters)
-            val topics = if (_uiState.value.books.isEmpty()) repository.getTopics() else _uiState.value.topics
-            val activeSource = BackgroundListenService.state.value.source
-            if (activeSource.startsWith("reader:") && activeSource != "reader:$bookId:$chapter") stopTts()
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    isChapterRecallSaving = false,
-                    chapterRecallError = null,
-                    showBookSelector = false,
-                    selectedVerses = emptySet(),
-                    crossRefSheetVerses = null,
-                    connectionsData = null,
-                    connectionsInitialSection = null,
-                    originalWordsVerse = null,
-                    originalWordsList = emptyList()
-                )
-            }
-            val settings = repository.getAppSettings()
-            val activeVer = BibleTranslation.normalizeCode(settings.bibleVersion.ifBlank { _uiState.value.activeVersion })
-            val lang = when (activeVer) {
-                "TELIRV" -> BibleLanguage.TELUGU
-                "TBSI" -> BibleLanguage.TAMIL
-                else -> BibleLanguage.ENGLISH
-            }
-            val rawVerses = repository.getChapterVerses(book.id, chapter, activeVer)
-            val verses = attachHeadingsIfNeeded(book.id, chapter, activeVer, rawVerses)
-            val breaks = repository.getParagraphBreaks(book.id, chapter)
-            val crossRefCounts = repository.getCrossReferenceCountsForChapter(book.id, chapter)
-            val otQuotes = repository.getOtQuotesForChapter(book.id, chapter)
-            val anchors = repository.getChapterAnchors(book.id)
-            val currentAnchor = anchors.find { it.chapter == chapter }
-            val chapterProgress = repository.getChapterProgress(book.id)[chapter]
-            val userVerses = repository.getUserMemoryVerses()
-            val memorized = extractMemorizedVerseNumbers(userVerses, book.id, chapter)
-            val fontScale = FontSizeScale.fromMultiplier(settings.fontSize)
-            val fontFam = ReaderFontFamily.fromKey(settings.fontFamily)
-            val theme = ReaderTheme.fromKey(settings.theme)
-            val spacing = LineSpacing.fromKey(settings.lineSpacing)
-            val bionicInt = BionicIntensity.fromKey(settings.bionicIntensity)
-            val kjvMap = if (_uiState.value.alphaMode) {
-                kjvService.getChapterKjv(book.id, chapter) ?: emptyMap()
-            } else {
-                emptyMap()
-            }
-            // A canceled SQLite call can finish its write before cancellation is observed.
-            // Serialize commits even when several intermediate requests are canceled.
-            positionCommitMutex.withLock {
-                ensureActive()
-                repository.setSessionState(ReadingPosition.STORAGE_KEY, ReadingPosition(book.id, chapter).encode())
+            try {
+                // Let the previous request finish cancellation before loading the next chapter.
+                previous?.join()
+                val books = _uiState.value.books.ifEmpty { repository.getBooks() }
+                val book = books.firstOrNull { it.id == bookId } ?: return@launch
+                val chapter = requestedChapter.coerceIn(1, book.chapters)
+                val topics = if (_uiState.value.books.isEmpty()) repository.getTopics() else _uiState.value.topics
+
                 _uiState.update {
-                    val speech = BackgroundListenService.state.value
-                    val ownsSpeech = speech.playing && speech.source == "reader:${book.id}:$chapter"
                     it.copy(
-                        books = books,
-                        topics = topics,
-                        hasSavedReadingPosition = true,
-                        currentBook = book,
-                        currentChapter = chapter,
-                        isTtsSpeaking = ownsSpeech,
-                        activeTtsVerse = if (ownsSpeech) speech.itemId.toInt() else null,
-                        activeVersion = activeVer,
-                        language = lang,
-                        verses = verses,
-                        paragraphBreaks = breaks,
-                        crossRefCounts = crossRefCounts,
-                        otQuotes = otQuotes,
-                        currentAnchor = currentAnchor,
-                        chapterProgress = chapterProgress,
-                        memorizedVerses = memorized,
-                        fontSizeScale = fontScale,
-                        readerFontFamily = fontFam,
-                        readerTheme = theme,
-                        lineSpacing = spacing,
-                        bionicIntensity = bionicInt,
-                        bionicReading = settings.bionicReading,
-                        anchorReveal = settings.anchorReveal,
-                        showSectionHeadings = settings.showSectionHeadings,
-                        showVerseNumbers = settings.showVerseNumbers,
-                        showParagraphMarks = settings.showParagraphMarks,
-                        showCrossRefMarkers = settings.showCrossRefMarkers,
-                        anchorWordRevealed = settings.anchorReveal == "always",
-                        showAnchorScene = false,
-                        isAnchorDismissed = false,
-                        kjvChapterVerses = kjvMap,
-                        isLoading = false
+                        isLoading = true,
+                        chapterError = null,
+                        audioContinuationError = null,
+                        loadingEdges = emptySet(),
+                        edgeErrors = emptyMap(),
+                        followAudio = if (audio) it.followAudio else true,
+                        isChapterRecallSaving = false,
+                        chapterRecallError = null,
+                        showBookSelector = false,
+                        selectedVerses = emptySet(),
+                        crossRefSheetVerses = null,
+                        connectionsData = null,
+                        connectionsInitialSection = null,
+                        originalWordsVerse = null,
+                        originalWordsList = emptyList()
                     )
                 }
-            }
-        }
-    }
-
-    private suspend fun attachHeadingsIfNeeded(bookId: Int, chapter: Int, activeVersion: String, verses: List<Verse>): List<Verse> {
-        val v = activeVersion.uppercase()
-        val headingRegex = Regex("<b\\b[^>]*>([\\s\\S]*?)</b>", RegexOption.IGNORE_CASE)
-        val hasHeadings = verses.any {
-            val txt = when (v) {
-                "TBSI" -> it.textTa ?: ""
-                "TELIRV" -> it.textTe ?: ""
-                else -> it.textEn ?: ""
-            }
-            headingRegex.containsMatchIn(txt)
-        }
-        if (hasHeadings) return verses
-        val lsbVerses = repository.getChapterVerses(bookId, chapter, "LSB")
-        val lsbHeadings = mutableMapOf<Int, String>()
-        lsbVerses.forEach { lv ->
-            val text = lv.textEn ?: ""
-            val matches = headingRegex.findAll(text).map { it.value }.toList()
-            if (matches.isNotEmpty()) {
-                lsbHeadings[lv.verse] = matches.joinToString(" ")
-            }
-        }
-        if (lsbHeadings.isEmpty()) return verses
-        return verses.map { verse ->
-            val h = lsbHeadings[verse.verse]
-            if (h != null) {
-                when (v) {
-                    "TBSI" -> {
-                        val currentText = verse.textTa ?: verse.textEn ?: ""
-                        verse.copy(textTa = "$h $currentText")
-                    }
-                    "TELIRV" -> {
-                        val currentText = verse.textTe ?: verse.textEn ?: ""
-                        verse.copy(textTe = "$h $currentText")
-                    }
-                    else -> {
-                        val currentText = verse.textEn ?: verse.textTe ?: ""
-                        verse.copy(textEn = "$h $currentText")
+                val settings = repository.getAppSettings()
+                val activeVer = version ?: requestedVersion ?: BibleTranslation.normalizeCode(settings.bibleVersion.ifBlank { _uiState.value.activeVersion })
+                val lang = when (activeVer) {
+                    "TELIRV" -> BibleLanguage.TELUGU
+                    "TBSI" -> BibleLanguage.TAMIL
+                    else -> BibleLanguage.ENGLISH
+                }
+                val rawVerses = repository.getReaderChapter(book.id, chapter, activeVer)
+                require(rawVerses.isNotEmpty()) { "Chapter unavailable" }
+                val verses = rawVerses
+                val breaks = repository.getParagraphBreaks(book.id, chapter)
+                val crossRefCounts = repository.getCrossReferenceCountsForChapter(book.id, chapter)
+                val otQuotes = repository.getOtQuotesForChapter(book.id, chapter)
+                val anchors = repository.getChapterAnchors(book.id)
+                val currentAnchor = anchors.find { it.chapter == chapter }
+                val chapterProgress = repository.getChapterProgress(book.id)[chapter]
+                // Read highlighting metadata without fetching the whole practice library.
+                val memorized = repository.getMemorizedVerseNumbers(book.id, chapter)
+                val fontScale = FontSizeScale.fromMultiplier(settings.fontSize)
+                val fontFam = ReaderFontFamily.fromKey(settings.fontFamily)
+                val theme = ReaderTheme.fromKey(settings.theme)
+                val spacing = LineSpacing.fromKey(settings.lineSpacing)
+                val bionicInt = BionicIntensity.fromKey(settings.bionicIntensity)
+                val kjvMap = if (_uiState.value.alphaMode) {
+                    kjvService.getChapterKjv(book.id, chapter) ?: emptyMap()
+                } else {
+                    emptyMap()
+                }
+                val loaded = ReaderChapter(book, chapter, activeVer, verses, breaks, crossRefCounts, otQuotes,
+                    currentAnchor, chapterProgress, memorized)
+                val focusVerse = if (targetVerse == -1) verses.last().verse else targetVerse?.let { target ->
+                    verses.firstOrNull { it.verse >= target }?.verse ?: verses.last().verse
+                }
+                // A canceled SQLite call can finish its write before cancellation is observed.
+                // Serialize commits even when several intermediate requests are canceled.
+                positionCommitMutex.withLock {
+                    ensureActive()
+                    repository.setSessionState(ReadingPosition.STORAGE_KEY, ReadingPosition(book.id, chapter, focusVerse).encode())
+                    _uiState.update {
+                        val speech = playback.value
+                        val ownsSpeech = speech.playing && speech.source == "reader:${book.id}:$chapter"
+                        it.copy(
+                            books = books,
+                            topics = topics,
+                            hasSavedReadingPosition = true,
+                            chapterWindow = if (continuous && it.activeVersion == activeVer && settings.continueChapters)
+                                mergeReadingWindow(it.chapterWindow, loaded, books) else listOf(loaded),
+                            navigationId = it.navigationId + 1,
+                            navigationVerse = focusVerse,
+                            visibleVerse = focusVerse,
+                            chapterError = null,
+                            currentBook = book,
+                            currentChapter = chapter,
+                            isTtsSpeaking = playback.value.playing && playback.value.source.startsWith("reader:"),
+                            activeTtsVerse = if (ownsSpeech) speech.itemId.toInt() else null,
+                            activeVersion = activeVer,
+                            language = lang,
+                            verses = verses,
+                            paragraphBreaks = breaks,
+                            crossRefCounts = crossRefCounts,
+                            otQuotes = otQuotes,
+                            currentAnchor = currentAnchor,
+                            chapterProgress = chapterProgress,
+                            memorizedVerses = memorized,
+                            fontSizeScale = fontScale,
+                            readerFontFamily = fontFam,
+                            readerTheme = theme,
+                            lineSpacing = spacing,
+                            bionicIntensity = bionicInt,
+                            bionicReading = settings.bionicReading,
+                            continueChapters = settings.continueChapters,
+                            anchorReveal = settings.anchorReveal,
+                            showSectionHeadings = settings.showSectionHeadings,
+                            showVerseNumbers = settings.showVerseNumbers,
+                            showParagraphMarks = settings.showParagraphMarks,
+                            showCrossRefMarkers = settings.showCrossRefMarkers,
+                            anchorWordRevealed = settings.anchorReveal == "always",
+                            showAnchorScene = false,
+                            isAnchorDismissed = false,
+                            kjvChapterVerses = kjvMap,
+                            isLoading = false
+                        )
                     }
                 }
-            } else {
-                verse
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isLoading = false, chapterError = "Couldn't load this chapter. Check your connection and retry.") }
             }
+            loadingForAudio = false
         }
     }
 
@@ -485,49 +519,164 @@ class ReaderViewModel @JvmOverloads constructor(
 
     fun setBibleVersion(version: String) {
         val v = BibleTranslation.normalizeCode(version)
-        val lang = when (v) {
-            "TELIRV" -> BibleLanguage.TELUGU
-            "TBSI" -> BibleLanguage.TAMIL
-            else -> BibleLanguage.ENGLISH
-        }
-        _uiState.update { it.copy(activeVersion = v, language = lang, isLoading = true) }
-        viewModelScope.launch {
-            val currentSettings = repository.getAppSettings()
-            saveReaderSettings(currentSettings.copy(bibleVersion = v))
-            val book = _uiState.value.currentBook ?: return@launch
-            val ch = _uiState.value.currentChapter
-            val rawVerses = repository.getChapterVerses(book.id, ch, v)
-            val verses = attachHeadingsIfNeeded(book.id, ch, v, rawVerses)
-            _uiState.update { it.copy(verses = verses, isLoading = false) }
-        }
-    }
-
-    fun nextChapter() {
-        val currentBook = _uiState.value.currentBook ?: return
-        val currentChapter = _uiState.value.currentChapter
-        if (currentChapter < currentBook.chapters) {
-            selectBookAndChapter(currentBook, currentChapter + 1)
-        } else {
-            val books = _uiState.value.books
-            val nextIndex = books.indexOfFirst { it.id == currentBook.id } + 1
-            if (nextIndex < books.size) {
-                selectBookAndChapter(books[nextIndex], 1)
+        val current = _uiState.value
+        val book = current.currentBook ?: return
+        requestedVersion = v
+        versionSaveJob?.cancel()
+        stopTts()
+        loadChapter(book.id, current.currentChapter, targetVerse = current.visibleVerse, version = v)
+        versionSaveJob = viewModelScope.launch {
+            versionCommitMutex.withLock {
+                ensureActive()
+                saveReaderSettings(repository.getAppSettings().copy(bibleVersion = v))
+                ensureActive()
+                if (requestedVersion == v) requestedVersion = null
             }
         }
     }
 
-    fun previousChapter() {
-        val currentBook = _uiState.value.currentBook ?: return
-        val currentChapter = _uiState.value.currentChapter
-        if (currentChapter > 1) {
-            selectBookAndChapter(currentBook, currentChapter - 1)
-        } else {
-            val books = _uiState.value.books
-            val prevIndex = books.indexOfFirst { it.id == currentBook.id } - 1
-            if (prevIndex >= 0) {
-                val prevBook = books[prevIndex]
-                selectBookAndChapter(prevBook, prevBook.chapters)
+    fun nextChapter() = moveChapter(1)
+    fun previousChapter() = moveChapter(-1)
+
+    private fun moveChapter(direction: Int) {
+        val state = _uiState.value
+        val next = adjacentReadingChapter(state.books, state.currentBook?.id ?: return, state.currentChapter, direction) ?: return
+        loadChapter(next.bookId, next.chapter)
+    }
+
+    fun continueImmerse(direction: Int) {
+        val state = _uiState.value
+        if (state.isLoading || !state.continueChapters) return
+        val next = adjacentReadingChapter(state.books, state.currentBook?.id ?: return, state.currentChapter, direction) ?: return
+        loadChapter(next.bookId, next.chapter, continuous = true, targetVerse = if (direction > 0) 1 else -1)
+    }
+
+    fun retryChapter() { retryNavigation?.invoke() }
+
+    fun retryAudioContinuation() {
+        val current = _uiState.value
+        val from = current.audioPosition ?: return
+        val next = adjacentReadingChapter(current.books, from.bookId, from.chapter, 1) ?: return
+        loadChapter(next.bookId, next.chapter, continuous = true, targetVerse = 1)
+        val requested = chapterLoadJob
+        audioRetryJob = viewModelScope.launch {
+            requested?.join()
+            ensureActive()
+            val loaded = _uiState.value
+            if (requested == chapterLoadJob && loaded.chapterError == null && loaded.currentBook?.id == next.bookId && loaded.currentChapter == next.chapter)
+                startTts(fromVerse = loaded.verses.firstOrNull()?.verse)
+        }
+    }
+
+    fun setContinueChapters(enabled: Boolean) {
+        if (_uiState.value.isLoading) return
+        BackgroundListenService.setReaderContinuation(getApplication(), enabled)
+        navigationGeneration++
+        edgeJobs.values.forEach { it.cancel() }
+        edgeJobs.clear()
+        _uiState.update { current -> current.copy(continueChapters = enabled, loadingEdges = emptySet(), edgeErrors = emptyMap(),
+            chapterWindow = if (enabled) current.chapterWindow else current.chapterWindow.filter {
+                it.book.id == current.currentBook?.id && it.chapter == current.currentChapter
+            }) }
+        viewModelScope.launch { saveReaderSettings(repository.getAppSettings().copy(continueChapters = enabled)) }
+    }
+
+    private suspend fun readStreamChapter(position: ReadingPosition, version: String): ReaderChapter {
+        val book = _uiState.value.books.first { it.id == position.bookId }
+        val raw = repository.getReaderChapter(book.id, position.chapter, version)
+        require(raw.isNotEmpty()) { "Chapter unavailable" }
+        return ReaderChapter(book, position.chapter, version,
+            raw,
+            repository.getParagraphBreaks(book.id, position.chapter),
+            repository.getCrossReferenceCountsForChapter(book.id, position.chapter),
+            repository.getOtQuotesForChapter(book.id, position.chapter),
+            repository.getChapterAnchors(book.id).find { it.chapter == position.chapter },
+            repository.getChapterProgress(book.id)[position.chapter],
+            repository.getMemorizedVerseNumbers(book.id, position.chapter))
+    }
+
+    fun prefetchChapter(direction: Int, retry: Boolean = false) {
+        val state = _uiState.value
+        if (!state.continueChapters || state.isLoading || edgeJobs[direction]?.isActive == true ||
+            (!retry && direction in state.edgeErrors)) return
+        val edge = (if (direction > 0) state.chapterWindow.lastOrNull() else state.chapterWindow.firstOrNull()) ?: return
+        // Keep at most two neighbours on either side. Do not crawl ahead without reader intent.
+        val currentIndex = state.chapterWindow.indexOfFirst { it.book.id == state.currentBook?.id && it.chapter == state.currentChapter }
+        if (direction > 0 && state.chapterWindow.lastIndex - currentIndex >= 2 || direction < 0 && currentIndex >= 2) return
+        val next = adjacentReadingChapter(state.books, edge.book.id, edge.chapter, direction) ?: return
+        val generation = navigationGeneration
+        _uiState.update { it.copy(loadingEdges = it.loadingEdges + direction, edgeErrors = it.edgeErrors - direction) }
+        edgeJobs[direction] = viewModelScope.launch {
+            try {
+                val loaded = readStreamChapter(next, state.activeVersion)
+                ensureActive()
+                if (generation != navigationGeneration) return@launch
+                _uiState.update { current -> current.copy(chapterWindow = boundedChapterWindow(current.chapterWindow + loaded,
+                    ReadingPosition(current.currentBook!!.id, current.currentChapter)), loadingEdges = current.loadingEdges - direction) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (_: Exception) {
+                if (generation == navigationGeneration) _uiState.update {
+                    it.copy(loadingEdges = it.loadingEdges - direction,
+                        edgeErrors = it.edgeErrors + (direction to "Couldn't load the ${if (direction > 0) "next" else "previous"} chapter."))
+                }
             }
+        }
+    }
+
+    /** A viewport change is not a navigation request: no reset, reload, or speech stop. */
+    fun updateReadingPosition(bookId: Int, chapter: Int, verse: Int) {
+        val current = _uiState.value
+        if (current.isLoading || current.selectedVerses.isNotEmpty()) return
+        val loaded = current.chapterWindow.find { it.book.id == bookId && it.chapter == chapter } ?: return
+        if (verse !in loaded.verses.map { it.verse }) return
+        if (current.currentBook?.id == bookId && current.currentChapter == chapter && current.visibleVerse == verse) return
+        activateStreamChapter(loaded, verse)
+        persistVisiblePosition(ReadingPosition(bookId, chapter, verse))
+    }
+
+    private fun activateStreamChapter(loaded: ReaderChapter, verse: Int) {
+        _uiState.update { current ->
+            val changed = current.currentBook?.id != loaded.book.id || current.currentChapter != loaded.chapter
+            val speech = current.audioPosition
+            current.copy(currentBook = loaded.book, currentChapter = loaded.chapter, verses = loaded.verses,
+                visibleVerse = verse, hasSavedReadingPosition = true,
+                paragraphBreaks = loaded.paragraphBreaks, crossRefCounts = loaded.crossRefCounts,
+                otQuotes = loaded.otQuotes, currentAnchor = loaded.anchor, chapterProgress = loaded.progress,
+                memorizedVerses = loaded.memorized, selectedVerses = if (changed) emptySet() else current.selectedVerses,
+                activeTtsVerse = if (current.isTtsSpeaking && speech?.bookId == loaded.book.id && speech.chapter == loaded.chapter) speech.verse else null,
+                isAnchorDismissed = if (changed) false else current.isAnchorDismissed,
+                anchorWordRevealed = if (changed) current.anchorReveal == "always" else current.anchorWordRevealed,
+                showAnchorScene = if (changed) false else current.showAnchorScene,
+                kjvChapterVerses = if (changed) emptyMap() else current.kjvChapterVerses,
+                flashVerse = if (changed) null else current.flashVerse)
+        }
+    }
+
+    private fun persistVisiblePosition(position: ReadingPosition) {
+        positionJob?.cancel()
+        positionJob = viewModelScope.launch {
+            positionCommitMutex.withLock {
+                ensureActive()
+                repository.setSessionState(ReadingPosition.STORAGE_KEY, position.encode())
+            }
+        }
+    }
+
+    fun selectStreamVerse(bookId: Int, chapter: Int, verse: Int, references: Boolean = false) {
+        val loaded = _uiState.value.chapterWindow.find { it.book.id == bookId && it.chapter == chapter } ?: return
+        activateStreamChapter(loaded, verse)
+        persistVisiblePosition(ReadingPosition(bookId, chapter, verse))
+        if (references) openCrossReferences(listOf(verse)) else toggleVerseSelection(verse)
+    }
+
+    fun pauseAudioFollow() { _uiState.update { it.copy(followAudio = false) } }
+    fun returnToAudio() {
+        val current = _uiState.value
+        val position = current.audioPosition ?: return
+        if (!current.isTtsSpeaking) return
+        _uiState.update { it.copy(followAudio = true) }
+        if (current.currentBook?.id != position.bookId || current.currentChapter != position.chapter) {
+            loadChapter(position.bookId, position.chapter, continuous = true, audio = true, targetVerse = position.verse)
         }
     }
 
@@ -684,6 +833,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 it.copy(
                     selectedVerses = if (it.currentBook?.id == book.id && it.currentChapter == ch && it.selectedVerses == selected.toSet()) emptySet() else it.selectedVerses,
                     memorizedVerses = if (it.currentBook?.id == book.id && it.currentChapter == ch) updatedMemorized else it.memorizedVerses,
+                    chapterWindow = it.chapterWindow.map { item -> if (item.book.id == book.id && item.chapter == ch) item.copy(memorized = updatedMemorized) else item },
                     toastMessage = "Added $addedCount passage${if (addedCount == 1) "" else "s"} to memory"
                 )
             }
@@ -797,11 +947,15 @@ class ReaderViewModel @JvmOverloads constructor(
         }
     }
 
-    fun startTts() {
+    fun startTts(onlyVerse: Int? = null, fromVerse: Int? = null) {
         val verses = _uiState.value.verses
         val lang = _uiState.value.language
         val selected = _uiState.value.selectedVerses
-        val targetVerses = if (selected.isNotEmpty()) {
+        val targetVerses = if (fromVerse != null) {
+            verses.filter { it.verse >= fromVerse }
+        } else if (onlyVerse != null) {
+            verses.filter { it.verse == onlyVerse }
+        } else if (selected.isNotEmpty()) {
             verses.filter { it.verse in selected }
         } else {
             verses
@@ -820,15 +974,24 @@ class ReaderViewModel @JvmOverloads constructor(
             else -> "en"
         }
         val book = _uiState.value.currentBook ?: return
+        _uiState.update { it.copy(followAudio = true) }
         val started = BackgroundListenService.start(getApplication(), pairs.map { it.second },
             pairs.map { langCode }, pairs.map { it.first.toLong() }.toLongArray(), 0, 1, true, 1f,
             "reader:${book.id}:${_uiState.value.currentChapter}",
-            readerVersion = if (selected.isEmpty()) _uiState.value.activeVersion else null)
+            readerVersion = if (fromVerse != null || onlyVerse == null && selected.isEmpty()) _uiState.value.activeVersion else null,
+            continueChapters = _uiState.value.continueChapters)
         if (!started) _uiState.update { it.copy(toastMessage = "Couldn't start listening.") }
     }
 
     fun stopTts() {
-        if (BackgroundListenService.state.value.source.startsWith("reader:")) BackgroundListenService.stop(getApplication())
+        audioRetryJob?.cancel()
+        audioRetryJob = null
+        if (loadingForAudio) {
+            chapterLoadJob?.cancel()
+            loadingForAudio = false
+            _uiState.update { it.copy(isLoading = false) }
+        }
+        if (playback.value.source.startsWith("reader:")) BackgroundListenService.stop(getApplication())
     }
 
     fun clearToast() {
@@ -1005,6 +1168,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     lineSpacing = spacing,
                     bionicIntensity = bionicInt,
                     bionicReading = settings.bionicReading,
+                    continueChapters = settings.continueChapters,
                     anchorReveal = settings.anchorReveal,
                     showSectionHeadings = settings.showSectionHeadings,
                     showVerseNumbers = settings.showVerseNumbers,

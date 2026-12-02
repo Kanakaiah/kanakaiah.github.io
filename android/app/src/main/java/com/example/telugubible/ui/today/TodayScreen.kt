@@ -56,7 +56,6 @@ fun TodayScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    var showNewCollectionDialog by remember { mutableStateOf(false) }
     var addToCollectionId by remember { mutableStateOf<String?>(null) }
 
     Box(
@@ -118,7 +117,6 @@ fun TodayScreen(
                             secureChaptersCount = state.totalSecureChapters,
                             totalChaptersCount = state.totalBibleChapters,
                             onAddVerses = { addToCollectionId = null; viewModel.toggleAddDialog(true) },
-                            onNewCollection = { showNewCollectionDialog = true },
                             onManageCollections = { viewModel.toggleManageTopicsSheet(true) },
                             onInspectCollection = viewModel::setInspectingCollection,
                             onReviewCollection = { collectionId ->
@@ -346,7 +344,7 @@ fun TodayScreen(
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "${progress.current} of ${progress.total} loaded...",
+                                text = progress.stage + if (progress.total > 0) " · ${progress.current} of ${progress.total}" else "…",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RemoraAccentLight,
@@ -365,7 +363,7 @@ fun TodayScreen(
                                     .clip(RoundedCornerShape(3.dp))
                             )
                             Text(
-                                text = "Please wait while passages are prepared...",
+                                text = if (progress.stage.startsWith("Downloading")) "Downloading your selected Bible text. This may take longer on a slow connection." else "Preparing your collection…",
                                 fontSize = 12.sp,
                                 color = RemoraTextMuted,
                                 textAlign = TextAlign.Center
@@ -376,16 +374,6 @@ fun TodayScreen(
             }
         }
 
-        // New Collection Dialog
-        if (showNewCollectionDialog) {
-            NewCollectionDialog(
-                presetCollections = state.presetCollections,
-                existingNames = state.collections.map { it.name } + state.topics.map { it.name },
-                onDismiss = { showNewCollectionDialog = false },
-                onCreateCustom = { name -> viewModel.createTopic(name) },
-                onAddPreset = { presetId -> viewModel.addCollection(presetId, emptyList()) }
-            )
-        }
     }
 }
 
@@ -399,7 +387,6 @@ private fun CollectionsSection(
     secureChaptersCount: Int,
     totalChaptersCount: Int,
     onAddVerses: () -> Unit,
-    onNewCollection: () -> Unit,
     onManageCollections: () -> Unit,
     onInspectCollection: (String) -> Unit,
     onReviewCollection: (String) -> Unit,
@@ -417,7 +404,6 @@ private fun CollectionsSection(
                 Spacer(Modifier.width(8.dp))
                 Text("Add verses")
             }
-            TextButton(onClick = onNewCollection) { Text("New collection") }
             TextButton(onClick = onManageCollections) { Text("Manage collections") }
         }
 

@@ -224,7 +224,7 @@ class AnchorDrillViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(isGrading = true) }
         viewModelScope.launch {
             try {
-                repository.gradeChapterAnchor(item.bookId, item.chapter, score)
+                repository.gradeChapterAnchor(item.bookId, item.chapter, score, state.direction.name)
 
                 val nextIndex = state.currentIndex + 1
                 if (nextIndex >= state.queue.size) {

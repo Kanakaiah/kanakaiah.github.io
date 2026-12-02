@@ -80,6 +80,8 @@ class AppBaselineTest {
 
     @Test
     fun collectionManagementOpensAndClosesFromToday() {
+        compose.onNodeWithText("Manage collections").performScrollTo()
+        compose.onNodeWithText("New collection", ignoreCase = true).assertDoesNotExist()
         compose.onNodeWithText("Manage collections").performScrollTo().performClick()
         awaitNode(hasText("New collection name"))
         compose.onNodeWithContentDescription("Close").performClick()
@@ -98,7 +100,9 @@ class AppBaselineTest {
         compose.onNodeWithContentDescription("Genesis").performScrollTo().performClick()
         awaitNode(hasContentDescription("Back to Bible"))
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitUntil(60_000) { compose.onAllNodesWithContentDescription("Clear search").fetchSemanticsNodes().isNotEmpty() }
+        // The restored gallery may be positioned on the large cover; its search field
+        // is a lazy-grid item and is not composed until the list is scrolled to it.
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasContentDescription("Clear search"))
         compose.onNodeWithContentDescription("Genesis").assertExists()
         compose.onNodeWithContentDescription("Clear search").performScrollTo().performClick()
         compose.waitUntil(60_000) { compose.onAllNodesWithContentDescription("Matthew").fetchSemanticsNodes().isNotEmpty() }
@@ -200,14 +204,40 @@ class AppBaselineTest {
         awaitNode(hasContentDescription("Reader actions"))
         compose.onNodeWithContentDescription("Reader actions").performClick()
         compose.onNodeWithText("Immerse Reading").performClick()
-        awaitNode(hasText("Genesis 1"))
-        compose.onNodeWithContentDescription("Reader actions").performClick()
-        compose.onNodeWithText("Hide controls").performClick()
-        awaitNode(hasContentDescription("Show reading controls"))
-        compose.onNodeWithContentDescription("Show reading controls").performClick()
-        awaitNode(hasText("Genesis 1"))
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        awaitNode(hasText("Genesis 1:1"))
+        compose.onNodeWithContentDescription("Previous verse").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next verse").performClick()
+        awaitNode(hasText("Genesis 1:2"))
+        compose.onNodeWithText("Genesis 1:1").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Previous verse").performClick()
+        awaitNode(hasText("Genesis 1:1"))
+        compose.onNodeWithContentDescription("Hide controls").performClick()
+        awaitNode(hasContentDescription("Show controls"))
+        compose.onNodeWithContentDescription("Next verse").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show controls").performClick()
+        compose.onNodeWithContentDescription("Exit immersive reader").performClick()
         awaitNode(hasContentDescription("Reader actions"))
+        compose.onNodeWithText("Genesis 1").assertExists()
+        val reader = androidx.lifecycle.ViewModelProvider(compose.activity)[com.example.telugubible.ui.reader.ReaderViewModel::class.java]
+        compose.runOnUiThread { reader.toggleVerseSelection(5) }
+        compose.onNodeWithContentDescription("Reader actions").performClick()
+        compose.onNodeWithText("Immerse Reading").performClick()
+        awaitNode(hasText("Genesis 1:5"))
+        compose.onNodeWithContentDescription("Next verse").performClick()
+        awaitNode(hasText("Genesis 1:6"))
+        try {
+            compose.onNodeWithContentDescription("Read aloud").performClick()
+            compose.waitUntil(15_000) {
+                val speech = com.example.telugubible.util.BackgroundListenService.state.value
+                speech.playing && speech.itemId == 6L
+            }
+            compose.waitUntil(30_000) { !com.example.telugubible.util.BackgroundListenService.state.value.playing }
+            compose.runOnIdle { org.junit.Assert.assertEquals(1, reader.uiState.value.currentChapter) }
+        } finally {
+            compose.runOnUiThread { reader.stopTts() }
+        }
+        compose.onNodeWithContentDescription("Exit immersive reader").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(setOf(5), reader.uiState.value.selectedVerses) }
     }
 
     @Test

@@ -28,15 +28,13 @@ fun EraserMode(
     onComplete: (hiddenRatio: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
-
     val rawWords = remember(text) {
         text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     }
 
-    // Stable shuffled indices for this passage
+    // Longer words are an initial scaffold, not a claim about semantic importance.
     val shuffledIndices = remember(text) {
-        rawWords.indices.shuffled()
+        rawWords.indices.sortedByDescending { rawWords[it].length }
     }
 
     var sliderValue by remember(text) { mutableFloatStateOf(25f) }
@@ -47,8 +45,14 @@ fun EraserMode(
         ((sliderValue / 100f) * rawWords.size).roundToInt().coerceIn(0, rawWords.size)
     }
 
-    val sliderHiddenSet = remember(targetHideCount, shuffledIndices) {
-        shuffledIndices.take(targetHideCount).toSet()
+    val sliderHiddenSet = remember(targetHideCount, shuffledIndices, sliderValue) {
+        if (sliderValue == 50f) {
+            val thoughts = studyThoughts(text)
+            val target = thoughts.indices.maxByOrNull { thoughts[it].length } ?: 0
+            val start = thoughts.take(target).sumOf { it.trim().split(Regex("\\s+")).count(String::isNotEmpty) }
+            val count = thoughts[target].trim().split(Regex("\\s+")).count(String::isNotEmpty)
+            (start until start + count).toSet()
+        } else shuffledIndices.take(targetHideCount).toSet()
     }
 
     val isWordHidden = { index: Int ->
@@ -59,16 +63,9 @@ fun EraserMode(
 
     val hiddenRatio = if (rawWords.isNotEmpty()) totalHiddenCount.toFloat() / rawWords.size else 0f
 
-    val gradeCeilingLabel = when {
-        hiddenRatio >= 0.75f -> "Easy (5)"
-        hiddenRatio >= 0.50f -> "Good (4)"
-        hiddenRatio >= 0.25f -> "Hard (3)"
-        else -> "Again (1)"
-    }
-
     Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Slider Control Surface
         Surface(
@@ -88,26 +85,17 @@ fun EraserMode(
                 ) {
                     Text("Blanks", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "${sliderValue.roundToInt()}% (${totalHiddenCount}/${rawWords.size} hidden)",
+                        text = "Practice with help",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Slider(
-                    value = sliderValue,
-                    onValueChange = {
-                        sliderValue = it
-                        manuallyToggled.clear()
-                    },
-                    valueRange = 0f..100f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = RemoraAccent,
-                        activeTrackColor = RemoraAccent,
-                        inactiveTrackColor = RemoraCardBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount of text hidden" }
-                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(25f to "Some words", 50f to "One thought", 100f to "Whole passage").forEach { (value, label) ->
+                        FilterChip(selected = sliderValue == value, onClick = { sliderValue = value; manuallyToggled.clear() }, label = { Text(label) })
+                    }
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -116,7 +104,7 @@ fun EraserMode(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Ceiling: $gradeCeilingLabel",
+                        text = "Recall the gaps, then try without help.",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -128,8 +116,6 @@ fun EraserMode(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scrollState)
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.TopStart
         ) {
@@ -154,7 +140,7 @@ fun EraserMode(
                         ) else null
                     ) {
                         Text(
-                            text = if (hidden) "•".repeat(word.length.coerceAtLeast(3)) else word,
+                            text = if (hidden) "•••" else word,
                             fontSize = 20.sp,
                             lineHeight = 32.sp,
                             fontFamily = FontFamily.Serif,
@@ -195,7 +181,7 @@ fun EraserMode(
                     .heightIn(min = 48.dp)
             ) {
                 Text(
-                    text = "Done Reciting — Check Recall",
+                    text = "Check passage",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimary

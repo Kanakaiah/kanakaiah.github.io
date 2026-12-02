@@ -49,6 +49,14 @@ class ReaderViewModelTest {
 
         bibleDbHelper = BibleDatabaseHelper(application)
         userDbHelper = UserDatabaseHelper(application)
+        // Reader state tests use deterministic cached fixtures, not live translation downloads.
+        // These bundled words are fixture content; they do not claim to be an LSB/ESV edition.
+        for (version in listOf("LSB", "ESV")) for ((book, chapter) in listOf(1 to 1, 1 to 2, 1 to 50, 2 to 2, 43 to 1, 43 to 3)) {
+            val fixture = bibleDbHelper.getVerses(book, chapter).mapIndexed { index, verse ->
+                if (index == 0) verse.copy(textEn = "<b>Fixture heading</b> ${verse.textEn}") else verse
+            }
+            userDbHelper.saveCachedVerses(version, book, chapter, fixture)
+        }
         kjvService = com.example.telugubible.data.service.KjvService(testDispatcher)
         repository = BibleRepository(bibleDbHelper, userDbHelper, testDispatcher, kjvService)
         viewModel = ReaderViewModel(application, repository, kjvService)

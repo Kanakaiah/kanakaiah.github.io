@@ -831,6 +831,25 @@ class UserDatabaseHelper(private val context: Context) :
         }
     }
 
+    /** Learning and reference attempts are recorded without changing verse recall scheduling. */
+    fun recordPracticeActivity(id: Long, kind: String, itemKey: String, mode: String, score: Int,
+        sessionUpdates: Map<String, String?>) {
+        require(kind == "practice" || kind == "reference")
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            check(db.rawQuery("SELECT 1 FROM user_verses WHERE id = ?", arrayOf(id.toString())).use { it.moveToFirst() })
+            db.insertOrThrow("review_log", null, ContentValues().apply {
+                put("verse_id", id); put("score", score.coerceIn(0, 5)); put("review_date", System.currentTimeMillis())
+                put("prev_interval", 0); put("new_interval", 0); put("prev_efactor", 2.5); put("new_efactor", 2.5)
+                put("item_kind", kind); put("item_id", itemKey); put("cue_level", if (kind == "practice") 4 else 0); put("mode", mode)
+            })
+            sessionUpdates.forEach { (key, value) -> setSessionState(key, value) }
+            pruneReviewLog(db)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     fun getStreak(): Int {
         val db = readableDatabase
         val cursor = db.rawQuery("SELECT val FROM user_stats WHERE key = 'streak'", null)
@@ -1074,8 +1093,17 @@ class UserDatabaseHelper(private val context: Context) :
                 put("key", key)
                 put("val", value)
             }
-            db.insertWithOnConflict("session_state", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            check(db.insertWithOnConflict("session_state", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) { "Practice session was not updated" }
         }
+    }
+
+    fun setSessionStates(values: Map<String, String?>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            values.forEach { (key, value) -> setSessionState(key, value) }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     fun getChapterProgress(bookId: Int): Map<Int, ChapterProgressEntity> {
@@ -1139,11 +1167,11 @@ class UserDatabaseHelper(private val context: Context) :
         return list
     }
 
-    fun gradeChapterAnchor(bookId: Int, chapter: Int, score: Int): ChapterProgressEntity {
+    fun gradeChapterAnchor(bookId: Int, chapter: Int, score: Int, direction: String = "reveal"): ChapterProgressEntity {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val result = gradeChapterAnchorInTransaction(bookId, chapter, score)
+            val result = gradeChapterAnchorInTransaction(bookId, chapter, score, direction)
             db.setTransactionSuccessful()
             return result
         } finally {
@@ -1151,7 +1179,7 @@ class UserDatabaseHelper(private val context: Context) :
         }
     }
 
-    private fun gradeChapterAnchorInTransaction(bookId: Int, chapter: Int, score: Int): ChapterProgressEntity {
+    private fun gradeChapterAnchorInTransaction(bookId: Int, chapter: Int, score: Int, direction: String): ChapterProgressEntity {
         val existing = getChapterProgress(bookId)[chapter]
         val rep = existing?.repetition ?: 0
         val interval = existing?.interval ?: 0
@@ -1215,7 +1243,7 @@ class UserDatabaseHelper(private val context: Context) :
             put("item_kind", "anchor")
             put("item_id", "$bookId:$chapter")
             put("cue_level", 0)
-            put("mode", "reveal")
+            put("mode", direction)
         }
         db.insertOrThrow("review_log", null, logValues)
         pruneReviewLog(db)
@@ -1762,7 +1790,8 @@ class UserDatabaseHelper(private val context: Context) :
             showCrossRefMarkers = getSetting("setting_showCrossRefMarkers", "true").toBoolean(),
             intervalScale = getSetting("setting_intervalScale", "1.0").toDoubleOrNull() ?: 1.0,
             lineSpacing = getSetting("setting_lineSpacing", "normal"),
-            bionicIntensity = getSetting("setting_bionicIntensity", "medium")
+            bionicIntensity = getSetting("setting_bionicIntensity", "medium"),
+            continueChapters = getSetting("setting_continueChapters", "true").toBoolean()
         )
     }
 
@@ -1787,6 +1816,7 @@ class UserDatabaseHelper(private val context: Context) :
         setSetting("setting_intervalScale", settings.intervalScale.toString())
         setSetting("setting_lineSpacing", settings.lineSpacing)
         setSetting("setting_bionicIntensity", settings.bionicIntensity)
+        setSetting("setting_continueChapters", settings.continueChapters.toString())
         db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

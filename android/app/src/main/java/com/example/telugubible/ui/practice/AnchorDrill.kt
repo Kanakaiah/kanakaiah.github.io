@@ -82,7 +82,7 @@ internal fun AnchorDrillContent(
                 }
                 Text(item.bookName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (state.direction == AnchorDirection.W2N) item.word else "Chapter ${item.chapter}",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif))
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
                 Text(if (state.direction == AnchorDirection.W2N) "Which chapter has this anchor word?" else "What is this chapter’s anchor word?",
                     style = MaterialTheme.typography.bodyLarge)
                 if (state.direction == AnchorDirection.P2W && !state.isRevealed) {

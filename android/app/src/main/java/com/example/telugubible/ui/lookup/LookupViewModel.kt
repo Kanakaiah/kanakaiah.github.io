@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.telugubible.data.db.BibleDatabaseHelper
 import com.example.telugubible.data.model.StrongsEntry
+import com.example.telugubible.data.model.BibleTranslation
 import com.example.telugubible.data.model.VerseSearchResult
 import com.example.telugubible.data.repository.BibleRepository
 import com.example.telugubible.util.ScriptureRefParser
@@ -27,7 +28,9 @@ data class LookupUiState(
     val strongsResults: List<StrongsEntry> = emptyList(),
     val isSearching: Boolean = false,
     val hasSearched: Boolean = false,
-    val searchError: String? = null
+    val searchError: String? = null,
+    val version: String = "LSB",
+    val chapterReference: Boolean = false
 )
 
 class LookupViewModel(application: Application) : AndroidViewModel(application) {
@@ -37,6 +40,17 @@ class LookupViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<LookupUiState> = _uiState.asStateFlow()
     private var searchJob: Job? = null
     private var searchGeneration = 0
+
+    fun refreshVersion() {
+        viewModelScope.launch {
+            val version = BibleTranslation.normalizeCode(repository.getAppSettings().bibleVersion.ifBlank { "LSB" })
+            if (version != _uiState.value.version) {
+                searchGeneration++
+                searchJob?.cancel()
+                _uiState.update { it.copy(version = version, verseResults = emptyList(), hasSearched = false, isSearching = false, searchError = null) }
+            }
+        }
+    }
 
     fun setQuery(q: String) {
         searchGeneration++
@@ -64,13 +78,21 @@ class LookupViewModel(application: Application) : AndroidViewModel(application) 
         searchJob = viewModelScope.launch {
           try {
             if (modeToUse == LookupMode.VERSES) {
+                val version = BibleTranslation.normalizeCode(repository.getAppSettings().bibleVersion.ifBlank { "LSB" })
+                if (generation == searchGeneration) _uiState.update { it.copy(version = version) }
                 val books = repository.getBooks()
-                val parsedRefs = ScriptureRefParser.parseReferences(q, books)
+                val chapterRef = ScriptureRefParser.parseChapterReference(q, books)
+                if (generation == searchGeneration) _uiState.update { it.copy(chapterReference = chapterRef != null) }
+                val parsedRefs = chapterRef?.let(::listOf)
+                    ?: ScriptureRefParser.parseReferences(q, books)
                 if (parsedRefs.isNotEmpty()) {
                     val booksMap = books.associateBy { it.id }
                     val matchedVerses = mutableListOf<VerseSearchResult>()
                     for (ref in parsedRefs) {
-                        for (verse in repository.getVerses(ref.bookId, ref.chapter).filter { it.verse in ref.verseStart..ref.verseEnd }) {
+                        if (ref.chapter !in 1..(booksMap[ref.bookId]?.chapters ?: 0)) continue
+                        val chapter = repository.getLookupChapter(ref.bookId, ref.chapter, version)
+                            ?: throw IllegalStateException("Translation unavailable")
+                        for (verse in chapter.filter { it.verse in ref.verseStart..ref.verseEnd }) {
                             val b = booksMap[ref.bookId]
                             if (b != null) {
                                 matchedVerses.add(
@@ -83,18 +105,18 @@ class LookupViewModel(application: Application) : AndroidViewModel(application) 
                                         chapter = verse.chapter,
                                         verse = verse.verse,
                                         textTe = verse.textTe,
-                                        textEn = verse.textEn
+                                        textEn = verse.textEn,
+                                        textTa = verse.textTa
                                     )
                                 )
                             }
                         }
                     }
-                    if (matchedVerses.isNotEmpty()) {
-                        if (generation == searchGeneration) _uiState.update { it.copy(verseResults = matchedVerses, isSearching = false) }
-                        return@launch
-                    }
+                    if (generation == searchGeneration) _uiState.update { it.copy(verseResults = matchedVerses.distinctBy { verse -> Triple(verse.bookId, verse.chapter, verse.verse) }, isSearching = false) }
+                    return@launch
                 }
-                val results = repository.searchVerses(q, limit = 50)
+                val results = repository.searchLookupVersion(q, version, limit = 50)
+                    ?: throw IllegalStateException("Translation unavailable")
                 if (generation == searchGeneration) _uiState.update { it.copy(verseResults = results, isSearching = false) }
             } else {
                 val results = repository.searchStrongs(q, limit = 30)
@@ -102,6 +124,10 @@ class LookupViewModel(application: Application) : AndroidViewModel(application) 
             }
           } catch (e: CancellationException) {
               throw e
+          } catch (e: IllegalStateException) {
+              if (generation == searchGeneration) _uiState.update {
+                  it.copy(isSearching = false, searchError = "${BibleTranslation.getLabel(it.version)} is unavailable. Check your connection and try again.")
+              }
           } catch (e: Exception) {
               if (generation == searchGeneration) _uiState.update { it.copy(isSearching = false, searchError = "Search is unavailable. Please try again.") }
           }

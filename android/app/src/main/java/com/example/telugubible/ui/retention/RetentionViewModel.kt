@@ -45,7 +45,7 @@ class RetentionViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val now = System.currentTimeMillis()
-            val log = repository.getReviewLog()
+            val log = repository.getReviewLog().filter { it.itemKind in setOf("verse", "anchor", "theme", "chain") }
             val verses = repository.getUserMemoryVerses()
             val chapterProgress = repository.getAllChapterProgress()
             val themeProgress = repository.getAllThemeProgress().values.toList()

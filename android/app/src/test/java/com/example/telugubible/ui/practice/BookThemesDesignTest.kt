@@ -54,7 +54,7 @@ class BookThemesDesignTest {
         }
         for (theme in listOf("white", "black", "dark", "sepia")) {
             compose.runOnIdle { palette.value = theme; state.value = state.value.copy(isRevealed = false) }
-            compose.onNodeWithTag("cover").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("cover").assertDoesNotExist()
             compose.onNodeWithText("CREATION & FALL").assertDoesNotExist()
             compose.onNodeWithText("Skip without grading").performScrollTo().performClick()
             compose.onNodeWithText("Show theme").performScrollTo().performClick()

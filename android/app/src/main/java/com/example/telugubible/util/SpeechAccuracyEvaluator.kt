@@ -26,20 +26,7 @@ object SpeechAccuracyEvaluator {
      * against target reference text, faithfully matching Remora's SpeechMode algorithm.
      */
     fun calculateAccuracy(spoken: String, target: String): Int {
-        val targetTokens = target.split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (targetTokens.isEmpty()) return 0
-        val spokenTokens = spoken.split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (spokenTokens.isEmpty()) return 0
-
-        var correct = 0
-        for (i in targetTokens.indices) {
-            val spokenWord = spokenTokens.getOrNull(i)
-            if (spokenWord != null && normalize(spokenWord) == normalize(targetTokens[i])) {
-                correct++
-            }
-        }
-
-        return ((correct.toDouble() / targetTokens.size) * 100).toInt().coerceIn(0, 100)
+        return CueUtils.scoreAttempt(target, spoken).accuracy
     }
 
     /**
@@ -49,17 +36,8 @@ object SpeechAccuracyEvaluator {
      * - UNREACHED: Speaker stopped before reciting this word (muted).
      */
     fun generateWordDiff(spoken: String, target: String): List<WordDiffItem> {
-        val targetTokens = target.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val spokenTokens = spoken.split(Regex("\\s+")).filter { it.isNotBlank() }
-
-        return targetTokens.mapIndexed { index, targetWord ->
-            val spokenWord = spokenTokens.getOrNull(index)
-            val status = when {
-                spokenWord == null -> WordMatchStatus.UNREACHED
-                normalize(spokenWord) == normalize(targetWord) -> WordMatchStatus.MATCH
-                else -> WordMatchStatus.MISMATCH
-            }
-            WordDiffItem(word = targetWord, status = status)
+        return CueUtils.scoreAttempt(target, spoken).words.map {
+            WordDiffItem(it.word, when { it.ok -> WordMatchStatus.MATCH; it.missing -> WordMatchStatus.UNREACHED; else -> WordMatchStatus.MISMATCH })
         }
     }
 }

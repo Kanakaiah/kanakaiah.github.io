@@ -56,7 +56,9 @@ fun ParagraphView(
     onCrossRefClick: (Int) -> Unit,
     onEmptySpaceClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onFlashVersePosition: (Float) -> Unit = {}
+    onFlashVersePosition: (Float) -> Unit = {},
+    readingLine: Float? = null,
+    onReadingVerse: (Int) -> Unit = {}
 ) {
     val baseFontSize = fontSizeScale.spSize.sp
     val baseLineHeight = (fontSizeScale.spSize * lineSpacing.multiplier).sp
@@ -264,12 +266,22 @@ fun ParagraphView(
         var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
         var textCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         fun reportFlashPosition(layout: TextLayoutResult?, coordinates: LayoutCoordinates?) {
+            if (readingLine != null && layout != null && coordinates?.isAttached == true) {
+                val y = readingLine - coordinates.positionInRoot().y
+                if (y >= 0 && y < layout.size.height) {
+                    val offset = layout.getOffsetForPosition(androidx.compose.ui.geometry.Offset(0f, y))
+                    annotatedString.getStringAnnotations("VERSE", offset, offset).firstOrNull()?.item?.toIntOrNull()?.let(onReadingVerse)
+                }
+            }
             if (flashVerse == null || layout == null || coordinates == null || !coordinates.isAttached) return
             val annotation = annotatedString.getStringAnnotations("VERSE", 0, annotatedString.length)
                 .firstOrNull { it.item == flashVerse.toString() } ?: return
             if (annotation.start >= annotatedString.length) return
             onFlashVersePosition(coordinates.positionInRoot().y + layout.getLineTop(layout.getLineForOffset(annotation.start)))
         }
+
+        // Re-evaluate when navigation/anchoring finishes even if text geometry did not change.
+        androidx.compose.runtime.SideEffect { reportFlashPosition(textLayoutResult, textCoordinates) }
 
         Text(
             text = annotatedString,

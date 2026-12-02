@@ -57,6 +57,25 @@ class ListenDesignRobolectricTest {
         fun fail() { val callback = failed; failed = null; state.value = state.value.copy(isSpeaking = false); callback?.invoke() }
     }
 
+    @Test fun pauseForRecallHidesAnswerAndDoesNotAdvanceOrAutoSave() {
+        val fake = FakePlayer()
+        var next = 0
+        var saved = 0
+        compose.setContent { RemoraTheme("white") {
+            ListenMode("A distinctive passage", true, 1f, 3, false, true, {}, {}, {}, {}, {}, { next++ }, { saved++ }, fake)
+        } }
+        compose.onNodeWithText("Pause for recall").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Play verse").performScrollTo().performClick()
+        compose.runOnIdle { fake.complete() }
+        compose.onNodeWithText("A distinctive passage").assertDoesNotExist()
+        compose.onNodeWithText("Paused for recall").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, fake.starts); assertEquals(0, next); assertEquals(0, saved) }
+        compose.onNodeWithText("Check passage").performScrollTo().performClick()
+        compose.onNodeWithText("A distinctive passage").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save listening practice and continue").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, saved) }
+    }
+
     @Test fun repeatAndAdvanceOnlyOnSuccessfulCompletion() {
         val fake = FakePlayer()
         val current = mutableIntStateOf(0)
@@ -71,6 +90,7 @@ class ListenDesignRobolectricTest {
                 }
             }
         }
+        compose.onNodeWithText("Continuous listening").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Play verse").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, fake.starts); fake.complete() }
         compose.runOnIdle { assertEquals(2, fake.starts); assertEquals(0, next); fake.complete() }
@@ -110,7 +130,7 @@ class ListenDesignRobolectricTest {
         compose.onNodeWithText("Listening options").performScrollTo().performClick()
         compose.onNodeWithText("Hide text").performScrollTo().performClick()
         compose.onNodeWithText("A distinctive verse").assertDoesNotExist()
-        compose.onNodeWithText("Verse text hidden while you listen.").assertIsDisplayed()
+        compose.onNodeWithText("Passage text hidden while you listen.").assertIsDisplayed()
         compose.onNodeWithText("Hide text").performScrollTo().performClick()
         compose.onNodeWithText("A distinctive verse").assertIsDisplayed()
     }

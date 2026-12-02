@@ -82,6 +82,7 @@ fun MainScaffold(
     var isInRetentionMode by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var isBibleChromeVisible by remember { mutableStateOf(true) }
+    var lookupVerseTarget by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val screenStateHolder = rememberSaveableStateHolder()
 
     LaunchedEffect(selectedTab) {
@@ -92,6 +93,7 @@ fun MainScaffold(
 
     // Helper to open reader
     val openReader: (Int, Int) -> Unit = { bookId, chapter ->
+        lookupVerseTarget = null
         readerViewModel.selectBookAndChapterById(bookId, chapter)
         isInReaderMode = true
     }
@@ -133,6 +135,7 @@ fun MainScaffold(
         CompositionLocalProvider(LocalDensity provides currentDensity) {
             ChapterReaderScreen(
                 viewModel = readerViewModel,
+                initialVerseTarget = lookupVerseTarget,
                 onBack = { isInReaderMode = false }
             )
         }
@@ -170,7 +173,7 @@ fun MainScaffold(
         Scaffold(
             topBar = {
                 AnimatedVisibility(
-                    visible = selectedTab != RemoraTab.TODAY && selectedTab != RemoraTab.PRACTICE && selectedTab != RemoraTab.BIBLE,
+                    visible = selectedTab != RemoraTab.TODAY && selectedTab != RemoraTab.PRACTICE && selectedTab != RemoraTab.BIBLE && selectedTab != RemoraTab.LOOKUP,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
@@ -351,7 +354,12 @@ fun MainScaffold(
                         )
                         RemoraTab.LOOKUP -> LookupScreen(
                             viewModel = lookupViewModel,
-                            onNavigateToReader = openReader
+                            onSettings = { isInSettingsMode = true },
+                            onNavigateToReader = { book, chapter, verse ->
+                                readerViewModel.selectBookAndChapterById(book, chapter)
+                                lookupVerseTarget = verse?.let { Triple(book, chapter, it) }
+                                isInReaderMode = true
+                            }
                         )
                         RemoraTab.PRACTICE -> PracticeScreen(
                             viewModel = practiceViewModel,
@@ -366,6 +374,7 @@ fun MainScaffold(
                                 onOpenBook = { bookId -> activeGuideBookId = bookId },
                                 onCloseToToday = { selectedTab = RemoraTab.TODAY },
                                 onChromeVisibilityChange = { visible -> isBibleChromeVisible = visible },
+                                modifier = Modifier.consumeWindowInsets(paddingValues),
                                 onReadBook = { bookId -> openReader(bookId, 1) }
                             )
                         }

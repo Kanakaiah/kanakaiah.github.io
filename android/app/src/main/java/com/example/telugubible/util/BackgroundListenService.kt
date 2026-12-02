@@ -29,15 +29,13 @@ data class BackgroundListenState(
     val iteration: Int = 1,
     val repeat: Int = 1,
     val source: String = "",
-    val error: String? = null
+    val error: String? = null,
+    val completed: Boolean = false,
+    val buffering: Boolean = false
 )
 
 internal fun nextListeningChapter(books: List<Book>, bookId: Int, chapter: Int): ReadingPosition? {
-    val ordered = books.sortedBy { it.id }
-    val index = ordered.indexOfFirst { it.id == bookId }
-    if (index < 0 || chapter !in 1..ordered[index].chapters) return null
-    if (chapter < ordered[index].chapters) return ReadingPosition(bookId, chapter + 1)
-    return ordered.getOrNull(index + 1)?.let { ReadingPosition(it.id, 1) }
+    return com.example.telugubible.ui.reader.adjacentReadingChapter(books, bookId, chapter, 1)
 }
 
 /** A service-owned queue keeps the listening session alive independently of the screen. */
@@ -47,12 +45,13 @@ class BackgroundListenService : Service() {
         private const val NOTIFICATION_ID = 801
         private const val STOP = "com.example.telugubible.STOP_LISTENING"
         private const val START = "com.example.telugubible.START_LISTENING"
+        private const val CONTINUATION = "com.example.telugubible.READER_CONTINUATION"
         private val mutableState = MutableStateFlow(BackgroundListenState())
         val state = mutableState.asStateFlow()
 
         fun start(context: Context, texts: List<String>, languages: List<String>, ids: LongArray,
                   index: Int, repeat: Int, autoAdvance: Boolean, speed: Float, source: String = "practice",
-                  readerVersion: String? = null): Boolean {
+                  readerVersion: String? = null, continueChapters: Boolean = true): Boolean {
             if (texts.isEmpty() || texts.size != languages.size || texts.size != ids.size || index !in texts.indices) return false
             // Stay comfortably below Android's intent transaction limit.
             if (texts.sumOf { it.length } > 200_000) return false
@@ -62,11 +61,18 @@ class BackgroundListenService : Service() {
                 .putExtra("ids", ids).putExtra("index", index).putExtra("repeat", repeat)
                 .putExtra("advance", autoAdvance).putExtra("speed", speed).putExtra("source", source)
                 .putExtra("readerVersion", readerVersion)
+                .putExtra("continueChapters", continueChapters)
             return try { ContextCompat.startForegroundService(context, intent); true } catch (_: Exception) { false }
         }
 
         fun stop(context: Context) {
             if (state.value.playing) context.startService(Intent(context, BackgroundListenService::class.java).setAction(STOP))
+        }
+
+        fun setReaderContinuation(context: Context, enabled: Boolean) {
+            if (state.value.playing && state.value.source.startsWith("reader:"))
+                context.startService(Intent(context, BackgroundListenService::class.java).setAction(CONTINUATION)
+                    .putExtra("continueChapters", enabled))
         }
 
         fun forgetPosition() {
@@ -93,6 +99,7 @@ class BackgroundListenService : Service() {
     private var speed = 1f
     private var source = ""
     private var readerVersion: String? = null
+    private var continueReaderChapters = true
     private var generation = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -114,6 +121,11 @@ class BackgroundListenService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { finish(); return START_NOT_STICKY }
+        if (intent?.action == CONTINUATION) {
+            if (!mutableState.value.playing) { stopSelf(); return START_NOT_STICKY }
+            continueReaderChapters = intent.getBooleanExtra("continueChapters", true)
+            return START_NOT_STICKY
+        }
         if (intent?.action != START) { finish(); return START_NOT_STICKY }
         startForeground(NOTIFICATION_ID, notification())
         generation++
@@ -127,6 +139,7 @@ class BackgroundListenService : Service() {
         speed = intent.getFloatExtra("speed", 1f).coerceIn(0.5f, 2f)
         source = intent.getStringExtra("source").orEmpty()
         readerVersion = intent.getStringExtra("readerVersion")
+        continueReaderChapters = intent.getBooleanExtra("continueChapters", true)
         iteration = 1
         if (texts.size != ids.size || texts.size != languages.size || index !in texts.indices || !requestFocus()) {
             finish("Unable to start listening."); return START_NOT_STICKY
@@ -155,11 +168,11 @@ class BackgroundListenService : Service() {
                     when {
                         iteration < repeat -> iteration++
                         advance && index < texts.lastIndex -> { index++; iteration = 1 }
-                        advance && readerVersion != null && source.startsWith("reader:") -> {
+                        advance && continueReaderChapters && readerVersion != null && source.startsWith("reader:") -> {
                             loadNextChapter(run)
                             return@speak
                         }
-                        else -> { finish(); return@speak }
+                        else -> { finish(completed = true); return@speak }
                     }
                     play(run)
                 }
@@ -173,14 +186,16 @@ class BackgroundListenService : Service() {
         val bookId = parts.getOrNull(1)?.toIntOrNull()
         val chapter = parts.getOrNull(2)?.toIntOrNull()
         if (bookId == null || chapter == null) { finish("Couldn't continue to the next chapter."); return }
+        mutableState.update { it.copy(buffering = true) }
         scope.launch {
             try {
                 val repository = BibleRepository(applicationContext)
                 val next = nextListeningChapter(repository.getBooks(), bookId, chapter)
                 if (run != generation) return@launch
-                if (next == null) { finish(); return@launch }
-                val verses = repository.getChapterVerses(next.bookId, next.chapter, version)
+                if (next == null) { finish(completed = true); return@launch }
+                val verses = repository.getReaderChapter(next.bookId, next.chapter, version)
                 if (run != generation) return@launch
+                if (!continueReaderChapters) { finish(completed = true); return@launch }
                 if (verses.isEmpty()) { finish("Couldn't load the next chapter. Please try again."); return@launch }
                 val language = when (version.uppercase()) { "TELIRV" -> "te"; "TBSI" -> "ta"; else -> "en" }
                 texts = verses.map { it.getTextForVersion(version) }
@@ -223,7 +238,7 @@ class BackgroundListenService : Service() {
             .build()
     }
 
-    private fun finish(error: String? = null) {
+    private fun finish(error: String? = null, completed: Boolean = false) {
         generation++
         manager?.shutdown(); manager = null
         focusRequest?.let { if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(it) }
@@ -231,7 +246,7 @@ class BackgroundListenService : Service() {
         if (Build.VERSION.SDK_INT < 26) audio.abandonAudioFocus(focusListener)
         focusRequest = null
         wakeLock?.let { if (it.isHeld) it.release() }; wakeLock = null
-        mutableState.update { it.copy(playing = false, error = error) }
+        mutableState.update { it.copy(playing = false, error = error, completed = completed, buffering = false) }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

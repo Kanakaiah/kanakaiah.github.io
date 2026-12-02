@@ -16,7 +16,7 @@ internal fun CollectionsTabContent(onAddCollection: (String) -> Unit, onNavigate
             Text("Add a collection of passages to your library.", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        item { CuratedImportCard("Key verses", "206 passages from all 66 books", "Add All Key Verses (206 Verses)") { onAddCollection("key_verses_66") } }
+        item { CuratedImportCard("Key verses", "Key passages from all 66 books, including verse ranges", "Add all key verses") { onAddCollection("key_verses_66") } }
         item { CuratedImportCard("Top 100 verses", "100 popular passages", "Add Top 100") { onAddCollection("top_100") } }
         item { CuratedImportCard("Well-known verses", "75 selected passages", "Add Well-Known") { onAddCollection("well_known") } }
         item { CuratedImportCard("More collections", "Explore thematic and book-specific collections", "View Collections in Guides", onNavigateToGuides) }

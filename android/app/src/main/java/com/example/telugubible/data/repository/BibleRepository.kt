@@ -32,6 +32,14 @@ import com.example.telugubible.util.MasteryUtils
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import com.example.telugubible.util.memoryVerseText
 
 class BibleRepository(
     private val bibleDbHelper: BibleDatabaseHelper,
@@ -83,8 +91,43 @@ class BibleRepository(
         }
     }
 
+    // Lookup must never label the reader's BSB fallback as another translation.
+    suspend fun getLookupChapter(bookId: Int, chapter: Int, version: String): List<Verse>? = withContext(ioDispatcher) {
+        val code = BibleTranslation.normalizeCode(version)
+        if (code == "BSB") return@withContext bibleDbHelper.getVerses(bookId, chapter).map { verse ->
+            verse.copy(textEn = bibleDbHelper.bsbTextForLookup(bookId, chapter, verse.verse, verse.textEn))
+        }
+        if (code in setOf("TELIRV", "TBSI")) return@withContext bibleDbHelper.getVerses(bookId, chapter)
+        val cached = userDbHelper.getCachedVerses(code, bookId, chapter)
+        if (cached.isNotEmpty()) return@withContext cached
+        val remote = bollsBibleService.fetchChapter(code, bookId, chapter) ?: return@withContext null
+        if (remote.isNotEmpty()) userDbHelper.saveCachedVerses(code, bookId, chapter, remote)
+        remote
+    }
+
+    suspend fun searchLookupVersion(query: String, version: String, limit: Int = 50): List<VerseSearchResult>? = withContext(ioDispatcher) {
+        val code = BibleTranslation.normalizeCode(version)
+        if (code in setOf("BSB", "TELIRV", "TBSI")) return@withContext bibleDbHelper.searchVersesInVersion(query, code, limit)
+        val verses = bollsBibleService.search(code, query, limit) ?: return@withContext null
+        val books = bibleDbHelper.getAllBooks().associateBy { it.id }
+        verses.mapNotNull { v -> books[v.bookId]?.let { b -> VerseSearchResult(id = v.id, bookId = v.bookId, bookKey = b.key, bookNameEn = b.nameEn, bookNameTe = b.nameTe, chapter = v.chapter, verse = v.verse, textTe = null, textEn = v.textEn) } }
+    }
+
     suspend fun getBooks(): List<Book> = withContext(ioDispatcher) {
         bibleDbHelper.getAllBooks()
+    }
+
+    /** Reader continuation must not silently substitute the bundled translation offline. */
+    suspend fun getReaderChapter(bookId: Int, chapter: Int, version: String): List<Verse> {
+        val code = BibleTranslation.normalizeCode(version)
+        return getLookupChapter(bookId, chapter, code)?.filter {
+            when (code) { "TELIRV" -> it.textTe; "TBSI" -> it.textTa; else -> it.textEn }.isNullOrBlank().not()
+        }?.takeIf { it.isNotEmpty() } ?: throw java.io.IOException("Chapter unavailable in $code")
+    }
+
+    suspend fun getMemorizedVerseNumbers(bookId: Int, chapter: Int): Set<Int> = withContext(ioDispatcher) {
+        userDbHelper.getUserVerses().filter { it.bookId == bookId && it.chapter == chapter }
+            .flatMap { (it.verse..(it.endVerse?.coerceAtLeast(it.verse) ?: it.verse)).toList() }.toSet()
     }
 
     suspend fun getBook(bookId: Int): Book? = withContext(ioDispatcher) {
@@ -120,7 +163,7 @@ class BibleRepository(
         bibleDbHelper.searchStrongs(query, limit)
     }
 
-    suspend fun getUserMemoryVerses(): List<UserMemoryVerse> = withContext(ioDispatcher) {
+    suspend fun getUserMemoryVerses(onTextProgress: ((Int, Int) -> Unit)? = null): List<UserMemoryVerse> = withContext(ioDispatcher) {
         val userVerses = userDbHelper.getUserVerses()
         if (userVerses.isEmpty()) return@withContext emptyList()
 
@@ -142,13 +185,18 @@ class BibleRepository(
             val missingKeys = allKeys.filter { !cachedActive.containsKey(it) }
             if (missingKeys.isNotEmpty()) {
                 val missingChapters = missingKeys.map { Pair(it.first, it.second) }.distinct()
-                for ((bId, ch) in missingChapters) {
-                    try {
-                        val fetched = bollsBibleService.fetchChapter(activeVersion, bId, ch)
-                        if (!fetched.isNullOrEmpty()) {
-                            userDbHelper.saveCachedVerses(activeVersion, bId, ch, fetched)
+                onTextProgress?.invoke(0, missingChapters.size)
+                val semaphore = Semaphore(3)
+                val progressLock = Mutex()
+                var completed = 0
+                coroutineScope {
+                    missingChapters.map { (bId, ch) -> async {
+                        semaphore.withPermit {
+                            val fetched = bollsBibleService.fetchChapter(activeVersion, bId, ch)
+                            if (!fetched.isNullOrEmpty()) userDbHelper.saveCachedVerses(activeVersion, bId, ch, fetched)
+                            progressLock.withLock { completed++; onTextProgress?.invoke(completed, missingChapters.size) }
                         }
-                    } catch (_: Exception) {}
+                    } }.awaitAll()
                 }
                 cachedActive = userDbHelper.getCachedVerseTexts(activeVersion, allKeys)
             }
@@ -161,19 +209,20 @@ class BibleRepository(
 
             val textTe = range.mapNotNull { v ->
                 verseTexts[Triple(uv.bookId, uv.chapter, v)]?.first
-            }.joinToString(" ").ifBlank { null }
+            }.joinToString("\n\n").ifBlank { null }
 
             val textTa = range.mapNotNull { v ->
                 verseTexts[Triple(uv.bookId, uv.chapter, v)]?.third
-            }.joinToString(" ").ifBlank { null }
+            }.joinToString("\n\n").ifBlank { null }
 
             val textEn = if (activeVersion == "TBSI") {
-                textTa ?: range.mapNotNull { v -> verseTexts[Triple(uv.bookId, uv.chapter, v)]?.second }.joinToString(" ").ifBlank { null }
+                textTa ?: range.mapNotNull { v -> verseTexts[Triple(uv.bookId, uv.chapter, v)]?.second }.joinToString("\n\n").ifBlank { null }
             } else {
                 range.mapNotNull { v ->
-                    cachedActive[Triple(uv.bookId, uv.chapter, v)]
-                        ?: verseTexts[Triple(uv.bookId, uv.chapter, v)]?.second
-                }.joinToString(" ").ifBlank { null }
+                    val cached = cachedActive[Triple(uv.bookId, uv.chapter, v)]
+                    val raw = cached ?: bibleDbHelper.bsbTextForLookup(uv.bookId, uv.chapter, v, verseTexts[Triple(uv.bookId, uv.chapter, v)]?.second)
+                    raw?.let { memoryVerseText(it, uv.bookId, v, if (cached != null) activeVersion else "BSB") }
+                }.joinToString("\n\n").ifBlank { null }
             }
 
             UserMemoryVerse(
@@ -247,9 +296,9 @@ class BibleRepository(
                 val txt = when (ver) {
                     "TBSI" -> trip?.third
                     "TELIRV" -> trip?.first
-                    else -> trip?.second
+                    else -> bibleDbHelper.bsbTextForLookup(bookId, chapter, v, trip?.second)
                 }
-                if (txt != null) Pair(v, txt.replace(Regex("<[^>]+>"), "").trim()) else null
+                if (txt != null) Pair(v, memoryVerseText(txt, bookId, v, ver)) else null
             }
         }
 
@@ -266,7 +315,7 @@ class BibleRepository(
 
         targetRange.mapNotNull { v ->
             val txt = cached[Triple(bookId, chapter, v)]
-            if (txt != null) Pair(v, txt.replace(Regex("<[^>]+>"), "").trim()) else null
+            if (txt != null) Pair(v, memoryVerseText(txt, bookId, v, ver)) else null
         }
     }
 
@@ -303,12 +352,21 @@ class BibleRepository(
         userDbHelper.setStreak(streak)
     }
 
+    suspend fun recordPracticeActivity(id: Long, kind: String, itemKey: String, mode: String, score: Int,
+        sessionUpdates: Map<String, String?>) = withContext(ioDispatcher) {
+        userDbHelper.recordPracticeActivity(id, kind, itemKey, mode, score, sessionUpdates)
+    }
+
     suspend fun getSessionState(key: String): String? = withContext(ioDispatcher) {
         userDbHelper.getSessionState(key)
     }
 
     suspend fun setSessionState(key: String, value: String?) = withContext(ioDispatcher) {
         userDbHelper.setSessionState(key, value)
+    }
+
+    suspend fun setSessionStates(values: Map<String, String?>) = withContext(ioDispatcher) {
+        userDbHelper.setSessionStates(values)
     }
 
     // ==========================================
@@ -349,6 +407,7 @@ class BibleRepository(
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Int = withContext(ioDispatcher) {
         val presetEntries = bibleDbHelper.getPresetVerseEntries(collectionId)
+            .distinctBy { Triple(it.bookId, it.chapter, it.startVerse) }
         val topicName = when (collectionId) {
             "top_100" -> "Top 100"
             "well_known" -> "Well-Known"
@@ -365,7 +424,6 @@ class BibleRepository(
             if (inserted) insertedCount++
             legacyVerses.add(Triple(entry.bookId, entry.chapter, entry.startVerse))
             onProgress?.invoke(idx + 1, total)
-            kotlinx.coroutines.delay(18)
         }
         userDbHelper.tagVersesWithTopic(legacyVerses, topic.id)
         extraTopicIds.distinct().filter { it != topic.id }.forEach { targetId ->
@@ -390,8 +448,8 @@ class BibleRepository(
         userDbHelper.getAllChapterProgress()
     }
 
-    suspend fun gradeChapterAnchor(bookId: Int, chapter: Int, score: Int): ChapterProgressEntity = withContext(ioDispatcher) {
-        userDbHelper.gradeChapterAnchor(bookId, chapter, score)
+    suspend fun gradeChapterAnchor(bookId: Int, chapter: Int, score: Int, direction: String = "reveal"): ChapterProgressEntity = withContext(ioDispatcher) {
+        userDbHelper.gradeChapterAnchor(bookId, chapter, score, direction)
     }
 
     suspend fun getReviewLog(): List<ReviewLogEntry> = withContext(ioDispatcher) {

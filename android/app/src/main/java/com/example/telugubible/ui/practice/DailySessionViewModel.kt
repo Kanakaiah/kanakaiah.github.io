@@ -48,7 +48,14 @@ data class DailySessionUiState(
     val currentItem: SessionItem?
         get() = plan?.items?.getOrNull(currentIndex)
 
+    val verseAssisted: Boolean get() {
+        val id = (currentItem as? SessionItem.Verse)?.verseId ?: return false
+        return activeVerseMode.isLearning || firstLetterSeenByVerse[id]?.seen?.isNotEmpty() == true || immersiveSeenByVerse[id]?.seen?.isNotEmpty() == true
+    }
+
     val gradeCeiling: Int get() {
+        if (verseAssisted) return 1
+        if (activeVerseMode in listOf(PracticeMode.TYPING, PracticeMode.SPEECH) && verseAccuracy != null && verseAccuracy < 100) return 1
         val verseId = (currentItem as? SessionItem.Verse)?.verseId
         return minOf(modeGradeCeiling, combinedExposureCeiling(firstLetterSeenByVerse[verseId], immersiveSeenByVerse[verseId]))
     }
@@ -317,7 +324,7 @@ class DailySessionViewModel @JvmOverloads constructor(
                     val effectiveScore = score.coerceAtMost(state.gradeCeiling)
                     val (cueLevel, modeName, accuracy) = when (state.activeVerseMode) {
                         PracticeMode.TYPING -> Triple(
-                            CueLevel.FIRST_LETTERS.levelNumber,
+                            0,
                             "typing",
                             state.verseAccuracy?.let { it / 100.0 }
                         )
@@ -347,7 +354,7 @@ class DailySessionViewModel @JvmOverloads constructor(
                         }
                         PracticeMode.SPEECH -> {
                             val acc = (state.verseAccuracy ?: 0) / 100.0
-                            Triple(CueLevel.FIRST_LETTERS.levelNumber, "speech", acc)
+                            Triple(0, "speech", acc)
                         }
                         PracticeMode.LISTEN -> {
                             Triple(0, "listen", 1.0)
@@ -355,8 +362,10 @@ class DailySessionViewModel @JvmOverloads constructor(
                         PracticeMode.IMMERSED -> {
                             Triple(0, "immersed", null)
                         }
+                        PracticeMode.BUILD, PracticeMode.REFERENCE -> Triple(4, "learning", null)
                     }
-                    repository.gradeUserVerseAndUpdateSession(
+                    if (state.verseAssisted) repository.recordPracticeActivity(item.verseId, "practice", item.id, modeName, 0, emptyMap())
+                    else repository.gradeUserVerseAndUpdateSession(
                         id = item.verseId,
                         score = effectiveScore,
                         cueLevel = maxOf(cueLevel, exposureCueLevel(combineExposure(state.firstLetterSeenByVerse[item.verseId], state.immersiveSeenByVerse[item.verseId])),
@@ -367,7 +376,7 @@ class DailySessionViewModel @JvmOverloads constructor(
                     )
                 }
                 is SessionItem.Anchor -> {
-                    repository.gradeChapterAnchor(item.bookId, item.chapter, score)
+                    repository.gradeChapterAnchor(item.bookId, item.chapter, score, item.direction.name)
                 }
                 is SessionItem.Theme -> {
                     repository.gradeThemeProgress(item.bookId, score)
@@ -378,7 +387,7 @@ class DailySessionViewModel @JvmOverloads constructor(
             }
 
             val recordedScore = if (item is SessionItem.Verse) score.coerceAtMost(state.gradeCeiling) else score
-            val newOutcomes = state.outcomes + SessionOutcome(item.id, item.kind, recordedScore)
+            val newOutcomes = state.outcomes + SessionOutcome(item.id, if (state.verseAssisted) "practice" else item.kind, if (state.verseAssisted) 0 else recordedScore)
             val nextIndex = state.currentIndex + 1
             val itemsCount = state.plan?.items?.size ?: 0
 

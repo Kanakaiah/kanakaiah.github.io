@@ -53,6 +53,7 @@ class ListenDesignTest {
                 }
             }
         }
+        compose.onNodeWithText("Continuous listening").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Play verse").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, fake.starts); fake.complete() }
         compose.runOnIdle { assertEquals(2, fake.starts); assertEquals(0, next); fake.complete() }
@@ -92,7 +93,7 @@ class ListenDesignTest {
         compose.onNodeWithText("Listening options").performScrollTo().performClick()
         compose.onNodeWithText("Hide text").performScrollTo().performClick()
         compose.onNodeWithText("A distinctive verse").assertDoesNotExist()
-        compose.onNodeWithText("Verse text hidden while you listen.").assertIsDisplayed()
+        compose.onNodeWithText("Passage text hidden while you listen.").assertIsDisplayed()
         compose.onNodeWithText("Hide text").performScrollTo().performClick()
         compose.onNodeWithText("A distinctive verse").assertIsDisplayed()
     }

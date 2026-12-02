@@ -12,6 +12,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -37,7 +41,8 @@ internal fun ReaderHeader(
                 TextButton(onClick = onNavigator, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
                     FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(reference, style = MaterialTheme.typography.titleMedium)
+                        Text(reference, style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                         Text(version, style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -70,14 +75,12 @@ internal fun ReaderChapterNavigation(
     modifier: Modifier = Modifier
 ) {
     Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.navigationBarsPadding()) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious, enabled = previousEnabled) { Icon(Icons.Default.ChevronLeft, "Previous") }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onNext, enabled = nextEnabled) { Icon(Icons.Default.ChevronRight, "Next") }
-            }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious, enabled = previousEnabled, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.ChevronLeft, "Previous") }
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                .semantics { contentDescription = "Chapter reading progress" })
+            IconButton(onClick = onNext, enabled = nextEnabled, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.ChevronRight, "Next") }
         }
     }
 }

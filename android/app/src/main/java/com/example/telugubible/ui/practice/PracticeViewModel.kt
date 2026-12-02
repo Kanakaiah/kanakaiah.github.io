@@ -21,17 +21,20 @@ import org.json.JSONArray
 enum class PracticeMode(val label: String) {
     FIRST_LETTER("First letters"),
     ERASER("Blanks"),
-    SCRAMBLE("Puzzle"),
+    SCRAMBLE("Word order"),
     TYPING("Type"),
     SPEECH("Recite"),
     LISTEN("Listen"),
     READ("Recall"),
-    IMMERSED("Immerse");
+    IMMERSED("Immerse"),
+    BUILD("Build a passage"),
+    REFERENCE("Find the reference");
 
     companion object {
         val FLASHCARD = READ
-        val MENU_MODES = listOf(READ, FIRST_LETTER, ERASER, SCRAMBLE, TYPING, SPEECH, LISTEN, IMMERSED)
+        val MENU_MODES = listOf(READ, TYPING, SPEECH, REFERENCE, BUILD, FIRST_LETTER, ERASER, SCRAMBLE, LISTEN, IMMERSED)
     }
+    val isLearning: Boolean get() = this in listOf(FIRST_LETTER, ERASER, SCRAMBLE, BUILD, LISTEN, IMMERSED)
 }
 
 data class FirstLetterExposure(val seen: List<Int>, val total: Int)
@@ -84,10 +87,22 @@ internal fun exposureCueLevel(exposure: FirstLetterExposure?): Int {
     }
 }
 
+enum class PracticeVerseOrder(val label: String) {
+    BIBLE("Bible order"), RANDOM("Random order")
+}
+
 data class PracticeUiState(
     val verses: List<UserMemoryVerse> = emptyList(),
     val currentIndex: Int = 0,
+    val verseOrder: PracticeVerseOrder? = null,
+    val orderChangeCount: Int = 0,
+    val isReordering: Boolean = false,
+    val orderError: String? = null,
     val isRevealed: Boolean = false,
+    val assistedKeys: Set<String> = emptySet(),
+    val lastReviewMessage: String? = null,
+    val collectionSize: Int = 0,
+    val dueCount: Int = 0,
     val isFinished: Boolean = false,
     val isLoading: Boolean = true,
     val isGrading: Boolean = false,
@@ -116,7 +131,12 @@ data class PracticeUiState(
     val currentVerse: UserMemoryVerse?
         get() = verses.getOrNull(currentIndex)
 
-    val gradeCeiling: Int get() = minOf(modeGradeCeiling,
+    val isAssisted: Boolean get() = activeMode.isLearning ||
+        immersiveExposureKey(currentVerse, displayLanguage) in assistedKeys ||
+        firstLetterExposureFor(currentVerse, displayLanguage, firstLetterSeenByVerse)?.seen?.isNotEmpty() == true ||
+        immersiveSeenByVerse[immersiveExposureKey(currentVerse, displayLanguage)]?.seen?.isNotEmpty() == true
+
+    val gradeCeiling: Int get() = if (isAssisted) 1 else minOf(modeGradeCeiling,
         combinedExposureCeiling(firstLetterExposureFor(currentVerse, displayLanguage, firstLetterSeenByVerse),
             immersiveSeenByVerse[immersiveExposureKey(currentVerse, displayLanguage)]))
 
@@ -140,14 +160,9 @@ data class PracticeUiState(
                     else -> 1
                 }
             }
-            if (activeMode == PracticeMode.SPEECH) {
+            if (activeMode == PracticeMode.SPEECH || activeMode == PracticeMode.TYPING) {
                 val acc = modeAccuracy ?: return 5
-                return when {
-                    acc >= 90 -> 5
-                    acc >= 75 -> 4
-                    acc >= 50 -> 3
-                    else -> 1
-                }
+                return if (acc == 100) 5 else 1
             }
             if (activeMode == PracticeMode.LISTEN) {
                 return 5
@@ -168,18 +183,23 @@ class PracticeViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
 
     private val ttsManager = TtsManager(application)
+    private var collectionPool: List<UserMemoryVerse> = emptyList()
 
     fun getTtsManager(): TtsManager = ttsManager
 
     companion object {
         const val KEY_SESSION_VERSE_IDS = "practice_session_verse_ids"
         const val KEY_SESSION_INDEX = "practice_session_current_index"
+        const val KEY_SESSION_ORDER = "practice_session_order"
         const val KEY_SESSION_REVEALED = "practice_session_is_revealed"
         const val KEY_SESSION_TIME = "practice_session_timestamp"
         const val KEY_SESSION_LANG = "practice_session_display_lang"
         const val KEY_SESSION_MODE = "practice_session_active_mode"
         const val KEY_FIRST_LETTER_EXPOSURE = "practice_session_first_letter_exposure"
         const val KEY_IMMERSIVE_EXPOSURE = "practice_session_immersive_exposure"
+        const val KEY_ASSISTED = "practice_session_assisted"
+        const val KEY_SCOPE = "practice_session_scope"
+        const val KEY_SCOPE_TITLE = "practice_session_scope_title"
         private const val SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000L // 12 hours
     }
 
@@ -193,8 +213,15 @@ class PracticeViewModel @JvmOverloads constructor(
 
     fun loadPracticeVerses(forceNewSession: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { if (forceNewSession) it.copy(isLoading = true, firstLetterSeenByVerse = emptyMap(), immersiveSeenByVerse = emptyMap(), gradingError = null) else it.copy(isLoading = true, gradingError = null) }
+            _uiState.update { if (forceNewSession) it.copy(isLoading = true, assistedKeys = emptySet(), firstLetterSeenByVerse = emptyMap(), immersiveSeenByVerse = emptyMap(), gradingError = null) else it.copy(isLoading = true, gradingError = null) }
             val allVerses = repository.getUserMemoryVerses()
+            val scope = repository.getSessionState(KEY_SCOPE)
+            val generalTopicId = repository.getTopics().find { it.name.equals("General", ignoreCase = true) }?.id
+            val generalScope = scope != null && (scope == com.example.telugubible.ui.today.DEFAULT_GENERAL_COLLECTION_ID || scope == generalTopicId)
+            collectionPool = if (scope == null) allVerses else allVerses.filter { scope in it.topicIds || (generalScope && (it.topicIds.isEmpty() || generalTopicId in it.topicIds)) }
+            if (collectionPool.isEmpty()) collectionPool = allVerses
+            val scopeTitle = repository.getSessionState(KEY_SCOPE_TITLE) ?: "All"
+            _uiState.update { it.copy(collectionSize = collectionPool.size, dueCount = collectionPool.count { verse -> verse.nextDueDate <= System.currentTimeMillis() }, currentCollectionTitle = scopeTitle) }
             val allVersesMap = allVerses.associateBy { it.id }
             val settings = repository.getAppSettings()
             val now = System.currentTimeMillis()
@@ -238,12 +265,18 @@ class PracticeViewModel @JvmOverloads constructor(
             }
 
             if (restoredQueue != null) {
+                val restoredOrder = repository.getSessionState(KEY_SESSION_ORDER)?.let { value ->
+                    PracticeVerseOrder.entries.find { it.name == value }
+                }
                 val exposures = decodeFirstLetterExposure(repository.getSessionState(KEY_FIRST_LETTER_EXPOSURE))
                 val immersiveExposures = decodeFirstLetterExposure(repository.getSessionState(KEY_IMMERSIVE_EXPOSURE))
                 val exposure = exposures["${restoredQueue[restoredIndex].id}:${restoredLang.name}"]
+                val assisted = repository.getSessionState(KEY_ASSISTED).orEmpty().split(",").filter { it.isNotBlank() }.toSet()
                 _uiState.update {
                     it.copy(
                         verses = restoredQueue,
+                        assistedKeys = assisted,
+                        verseOrder = restoredOrder,
                         currentIndex = restoredIndex,
                         isRevealed = restoredRevealed,
                         isFinished = false,
@@ -264,10 +297,10 @@ class PracticeViewModel @JvmOverloads constructor(
                     )
                 }
             } else {
-                _uiState.update { it.copy(firstLetterSeenByVerse = emptyMap(), immersiveSeenByVerse = emptyMap()) }
+                _uiState.update { it.copy(assistedKeys = emptySet(), firstLetterSeenByVerse = emptyMap(), immersiveSeenByVerse = emptyMap()) }
                 // Prioritize due verses, fallback to all verses if none are due
-                val due = allVerses.filter { it.nextDueDate <= now }
-                val queue = if (due.isNotEmpty()) due else allVerses
+                val due = collectionPool.filter { it.nextDueDate <= now }
+                val queue = if (due.isNotEmpty()) due else collectionPool
 
                 if (queue.isNotEmpty()) {
                     saveSessionState(
@@ -284,6 +317,7 @@ class PracticeViewModel @JvmOverloads constructor(
                 _uiState.update {
                     it.copy(
                         verses = queue,
+                        verseOrder = null,
                         currentIndex = 0,
                         isRevealed = false,
                         isFinished = queue.isEmpty(),
@@ -312,7 +346,7 @@ class PracticeViewModel @JvmOverloads constructor(
         order: com.example.telugubible.ui.today.ReviewOrder = com.example.telugubible.ui.today.ReviewOrder.WEAKEST
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, firstLetterSeenByVerse = emptyMap(), immersiveSeenByVerse = emptyMap(), gradingError = null) }
+            _uiState.update { it.copy(isLoading = true, assistedKeys = emptySet(), firstLetterSeenByVerse = emptyMap(), immersiveSeenByVerse = emptyMap(), gradingError = null) }
             val allVerses = repository.getUserMemoryVerses()
             val topics = repository.getTopics()
             val generalTopicId = topics.find { it.name.equals("General", ignoreCase = true) }?.id
@@ -344,6 +378,9 @@ class PracticeViewModel @JvmOverloads constructor(
             }
 
             val dueInScope = scopedVerses.filter { it.nextDueDate <= now }
+            collectionPool = scopedVerses
+            repository.setSessionStates(mapOf(KEY_SCOPE to collectionId, KEY_SCOPE_TITLE to collectionTitle))
+            _uiState.update { it.copy(collectionSize = scopedVerses.size, dueCount = dueInScope.size) }
             val baseQueue = if (dueInScope.isNotEmpty()) dueInScope else scopedVerses
 
             val sortedQueue = when (order) {
@@ -370,13 +407,19 @@ class PracticeViewModel @JvmOverloads constructor(
             }
 
             val mode = _uiState.value.activeMode
+            val verseOrder = when (order) {
+                com.example.telugubible.ui.today.ReviewOrder.CANONICAL -> PracticeVerseOrder.BIBLE
+                com.example.telugubible.ui.today.ReviewOrder.RANDOM -> PracticeVerseOrder.RANDOM
+                else -> null
+            }
             if (sortedQueue.isNotEmpty()) {
                 saveSessionState(
                     verseIds = sortedQueue.map { it.id },
                     index = 0,
                     isRevealed = false,
                     lang = globalLang,
-                    mode = mode
+                    mode = mode,
+                    order = verseOrder
                 )
             } else {
                 clearSessionState()
@@ -385,6 +428,7 @@ class PracticeViewModel @JvmOverloads constructor(
             _uiState.update {
                 it.copy(
                     verses = sortedQueue,
+                    verseOrder = verseOrder,
                     currentIndex = 0,
                     isRevealed = false,
                     isFinished = sortedQueue.isEmpty(),
@@ -425,6 +469,7 @@ class PracticeViewModel @JvmOverloads constructor(
                 _uiState.update {
                     it.copy(
                         verses = allVerses,
+                        verseOrder = null,
                         currentIndex = targetIdx,
                         isRevealed = false,
                         isFinished = false,
@@ -471,6 +516,14 @@ class PracticeViewModel @JvmOverloads constructor(
     }
 
     fun setPracticeMode(mode: PracticeMode) {
+        if (_uiState.value.isReordering || _uiState.value.isGrading) return
+        stopTts()
+        if ((mode != PracticeMode.LISTEN || _uiState.value.activeMode != PracticeMode.LISTEN) &&
+            com.example.telugubible.util.BackgroundListenService.state.value.source == "practice") {
+            com.example.telugubible.util.BackgroundListenService.stop(getApplication())
+            com.example.telugubible.util.BackgroundListenService.forgetPosition()
+        }
+        if (mode.isLearning && !(mode == PracticeMode.IMMERSED && _uiState.value.isRevealed)) markAssisted()
         if (mode == PracticeMode.IMMERSED) {
             _uiState.update { it.copy(isImmersed = true) }
             return
@@ -495,6 +548,38 @@ class PracticeViewModel @JvmOverloads constructor(
     fun exitImmersed() {
         stopTts()
         _uiState.update { it.copy(isImmersed = false) }
+    }
+
+    fun markAssisted() {
+        val key = immersiveExposureKey(_uiState.value.currentVerse, _uiState.value.displayLanguage) ?: return
+        _uiState.update { it.copy(assistedKeys = it.assistedKeys + key) }
+        viewModelScope.launch { exposureMutex.withLock { repository.setSessionState(KEY_ASSISTED, _uiState.value.assistedKeys.joinToString(",")) } }
+    }
+
+    fun showForLearning() { markAssisted(); revealVerse() }
+
+    fun completeLearning(referenceScore: Int? = null) {
+        val state = _uiState.value
+        val verse = state.currentVerse ?: return
+        if (state.isGrading || state.isReordering || state.isFinished || state.gradingError != null) return
+        if (referenceScore != null && state.activeMode != PracticeMode.REFERENCE) return
+        _uiState.update { it.copy(isGrading = true) }
+        viewModelScope.launch {
+            try {
+                val next = state.currentIndex + 1
+                val updates = mapOf(KEY_SESSION_INDEX to next.toString(), KEY_SESSION_REVEALED to "false")
+                exposureMutex.withLock {
+                    repository.recordPracticeActivity(verse.id, if (referenceScore == null) "practice" else "reference",
+                        "${verse.bookId}:${verse.chapter}:${verse.verse}:${verse.endVerse ?: verse.verse}:${state.displayLanguage.name}",
+                        if (referenceScore == null) state.activeMode.name.lowercase() else "reference", referenceScore ?: 0, updates)
+                }
+                _uiState.update { it.copy(currentIndex = next, isFinished = next >= state.verses.size, isRevealed = false,
+                    modeAccuracy = null, modeCommitted = null, lastReviewMessage = if (referenceScore == null)
+                        "Practice saved. Review from memory in a later session." else "Reference practice saved separately from verse recall.") }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { _uiState.update { it.copy(gradingError = "Could not save practice. Reopen practice to check your progress.") } }
+            finally { _uiState.update { it.copy(isGrading = false) } }
+        }
     }
 
     fun recordImmersiveExposure(verseId: Long, language: DisplayLanguage, indices: Set<Int>, total: Int) {
@@ -611,6 +696,7 @@ class PracticeViewModel @JvmOverloads constructor(
     }
 
     fun revealVerse() {
+        if (_uiState.value.isReordering) return
         _uiState.update { it.copy(isRevealed = true) }
         viewModelScope.launch {
             repository.setSessionState(KEY_SESSION_REVEALED, "true")
@@ -618,6 +704,7 @@ class PracticeViewModel @JvmOverloads constructor(
     }
 
     fun setDisplayLanguage(lang: DisplayLanguage) {
+        if (_uiState.value.isReordering) return
         _uiState.update {
             it.copy(
                 displayLanguage = lang,
@@ -646,7 +733,8 @@ class PracticeViewModel @JvmOverloads constructor(
 
     fun gradeCurrent(score: Int) {
         val state = _uiState.value
-        if (state.isGrading || state.isFinished || state.gradingError != null) return
+        if (state.isGrading || state.isReordering || state.isFinished || state.gradingError != null) return
+        if (state.isAssisted || state.activeMode == PracticeMode.REFERENCE) return
         val verse = state.currentVerse ?: return
 
         // Anti-cheating guard: cap submitted score to allowed ceiling
@@ -657,7 +745,7 @@ class PracticeViewModel @JvmOverloads constructor(
             try {
             val (cueLevel, modeName, accuracy) = when (state.activeMode) {
                 PracticeMode.TYPING -> Triple(
-                    CueLevel.FIRST_LETTERS.levelNumber,
+                    0,
                     "typing",
                     state.modeAccuracy?.let { it / 100.0 }
                 )
@@ -692,7 +780,7 @@ class PracticeViewModel @JvmOverloads constructor(
                 }
                 PracticeMode.SPEECH -> {
                     val acc = (state.modeAccuracy ?: 0) / 100.0
-                    Triple(CueLevel.FIRST_LETTERS.levelNumber, "speech", acc)
+                    Triple(0, "speech", acc)
                 }
                 PracticeMode.LISTEN -> {
                     Triple(0, "listen", 1.0)
@@ -700,6 +788,7 @@ class PracticeViewModel @JvmOverloads constructor(
                 PracticeMode.IMMERSED -> {
                     Triple(0, "immersed", null)
                 }
+                PracticeMode.BUILD, PracticeMode.REFERENCE -> return@launch
             }
 
             val nextIndex = state.currentIndex + 1
@@ -714,6 +803,11 @@ class PracticeViewModel @JvmOverloads constructor(
                 val combinedCue = if (viewed != null) exposureCueLevel(viewed) else maxOf(exposureCueLevel(first), exposureCueLevel(immersive))
                 repository.gradeUserVerseAndUpdateSession(verse.id, effectiveScore, maxOf(cueLevel, combinedCue), modeName, accuracy, sessionUpdates)
             }
+            val saved = repository.getUserMemoryVerses().firstOrNull { it.id == verse.id }
+            if (saved != null) collectionPool = collectionPool.map { if (it.id == saved.id) saved else it }
+            _uiState.update { it.copy(dueCount = collectionPool.count { item -> item.nextDueDate <= System.currentTimeMillis() }, lastReviewMessage = saved?.let { item ->
+                "Review saved · next due ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(item.nextDueDate))}"
+            }) }
             if (nextIndex >= state.verses.size) {
                 _uiState.update {
                     it.copy(
@@ -750,11 +844,78 @@ class PracticeViewModel @JvmOverloads constructor(
         }
     }
 
+    fun setVerseOrder(order: PracticeVerseOrder) {
+        val state = _uiState.value
+        if (state.currentVerse == null) return
+        if (state.isGrading || state.isLoading || state.isReordering || state.isFinished || state.gradingError != null || state.verses.size < 2) return
+        val ordered = when (order) {
+            PracticeVerseOrder.BIBLE -> state.verses.sortedWith(
+                compareBy<UserMemoryVerse> { it.bookId }.thenBy { it.chapter }.thenBy { it.verse }.thenBy { it.endVerse ?: it.verse }
+            )
+            PracticeVerseOrder.RANDOM -> state.verses.shuffled().let {
+                // "Shuffle again" should produce a visibly different order.
+                if (it.map { verse -> verse.id } == state.verses.map { verse -> verse.id }) it.drop(1) + it.first() else it
+            }
+        }
+        stopTts()
+        if (com.example.telugubible.util.BackgroundListenService.state.value.source == "practice") {
+            com.example.telugubible.util.BackgroundListenService.stop(getApplication())
+            com.example.telugubible.util.BackgroundListenService.forgetPosition()
+        }
+        _uiState.update { it.copy(isReordering = true, orderError = null) }
+        viewModelScope.launch {
+            try {
+                exposureMutex.withLock {
+                    repository.setSessionStates(mapOf(
+                        KEY_SESSION_VERSE_IDS to ordered.joinToString(",") { it.id.toString() },
+                        KEY_SESSION_INDEX to "0",
+                        KEY_SESSION_ORDER to order.name,
+                        KEY_SESSION_REVEALED to "false",
+                        KEY_SESSION_TIME to System.currentTimeMillis().toString(),
+                        KEY_SESSION_LANG to state.displayLanguage.name,
+                        KEY_SESSION_MODE to state.activeMode.name
+                    ))
+                }
+                _uiState.update { it.copy(
+                    verses = ordered, currentIndex = 0, verseOrder = order,
+                    orderChangeCount = it.orderChangeCount + 1,
+                    isRevealed = false, modeAccuracy = null, modeCommitted = null,
+                    hintRevealedRatio = null, eraserHiddenRatio = null, scrambleAccuracy = null
+                ) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                _uiState.update { it.copy(orderError = "Could not save the verse order. Please try again.") }
+            } finally { _uiState.update { it.copy(isReordering = false) } }
+        }
+    }
+
     fun restart() {
         loadPracticeVerses(forceNewSession = true)
     }
 
+    fun selectPracticeSet(dueOnly: Boolean) {
+        if (_uiState.value.isGrading || _uiState.value.isReordering) return
+        val queue = if (dueOnly) collectionPool.filter { it.nextDueDate <= System.currentTimeMillis() } else collectionPool
+        if (queue.isEmpty()) return
+        stopTts()
+        if (com.example.telugubible.util.BackgroundListenService.state.value.source == "practice") {
+            com.example.telugubible.util.BackgroundListenService.stop(getApplication())
+            com.example.telugubible.util.BackgroundListenService.forgetPosition()
+        }
+        _uiState.update { it.copy(isReordering = true) }
+        viewModelScope.launch {
+            try {
+                exposureMutex.withLock { repository.setSessionStates(mapOf(KEY_SESSION_VERSE_IDS to queue.joinToString(",") { it.id.toString() }, KEY_SESSION_INDEX to "0", KEY_SESSION_REVEALED to "false", KEY_SESSION_ORDER to null)) }
+                _uiState.update { it.copy(verses = queue, currentIndex = 0, isRevealed = false, isFinished = false,
+                    verseOrder = null, orderChangeCount = it.orderChangeCount + 1, modeAccuracy = null, modeCommitted = null) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { _uiState.update { it.copy(orderError = "Could not change the practice set. Please try again.") } }
+            finally { _uiState.update { it.copy(isReordering = false) } }
+        }
+    }
+
     fun seekListeningVerse(index: Int) {
+        if (_uiState.value.isReordering) return
         if (index !in _uiState.value.verses.indices || index == _uiState.value.currentIndex) return
         _uiState.update { it.copy(currentIndex = index, isRevealed = false, modeAccuracy = null,
             modeCommitted = null, hintRevealedRatio = null, eraserHiddenRatio = null, scrambleAccuracy = null) }
@@ -765,6 +926,7 @@ class PracticeViewModel @JvmOverloads constructor(
     }
 
     fun nextVerse() {
+        if (_uiState.value.isReordering) return
         val curr = _uiState.value.currentIndex
         val size = _uiState.value.verses.size
         if (curr < size - 1) {
@@ -793,6 +955,7 @@ class PracticeViewModel @JvmOverloads constructor(
     }
 
     fun prevVerse() {
+        if (_uiState.value.isReordering) return
         val curr = _uiState.value.currentIndex
         if (curr > 0) {
             val prevIdx = curr - 1
@@ -822,6 +985,7 @@ class PracticeViewModel @JvmOverloads constructor(
     private var ttsJob: kotlinx.coroutines.Job? = null
 
     fun toggleTts() {
+        if (_uiState.value.isReordering) return
         if (_uiState.value.isTtsSpeaking) {
             stopTts()
         } else {
@@ -902,8 +1066,10 @@ class PracticeViewModel @JvmOverloads constructor(
         index: Int,
         isRevealed: Boolean,
         lang: DisplayLanguage,
-        mode: PracticeMode
+        mode: PracticeMode,
+        order: PracticeVerseOrder? = null
     ) {
+        repository.setSessionState(KEY_ASSISTED, null)
         exposureMutex.withLock { repository.setSessionState(KEY_FIRST_LETTER_EXPOSURE, null); repository.setSessionState(KEY_IMMERSIVE_EXPOSURE, null) }
         repository.setSessionState(KEY_SESSION_VERSE_IDS, verseIds.joinToString(","))
         repository.setSessionState(KEY_SESSION_INDEX, index.toString())
@@ -911,14 +1077,17 @@ class PracticeViewModel @JvmOverloads constructor(
         repository.setSessionState(KEY_SESSION_TIME, System.currentTimeMillis().toString())
         repository.setSessionState(KEY_SESSION_LANG, lang.name)
         repository.setSessionState(KEY_SESSION_MODE, mode.name)
+        repository.setSessionState(KEY_SESSION_ORDER, order?.name)
     }
 
     private suspend fun clearSessionState() {
+        repository.setSessionState(KEY_ASSISTED, null)
         exposureMutex.withLock { repository.setSessionState(KEY_FIRST_LETTER_EXPOSURE, null); repository.setSessionState(KEY_IMMERSIVE_EXPOSURE, null) }
         repository.setSessionState(KEY_SESSION_VERSE_IDS, null)
         repository.setSessionState(KEY_SESSION_INDEX, null)
         repository.setSessionState(KEY_SESSION_REVEALED, null)
         repository.setSessionState(KEY_SESSION_TIME, null)
         repository.setSessionState(KEY_SESSION_MODE, null)
+        repository.setSessionState(KEY_SESSION_ORDER, null)
     }
 }

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,14 +16,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,6 +97,7 @@ internal fun BookGuideContent(
     modifier: Modifier = Modifier
 ) {
     val list = rememberLazyListState()
+    val (preferredColumns, setColumns) = rememberGalleryColumns()
     val scope = rememberCoroutineScope()
     var chooseChapter by rememberSaveable { mutableStateOf(false) }
     var chooseBook by rememberSaveable { mutableStateOf(false) }
@@ -101,26 +108,45 @@ internal fun BookGuideContent(
     val next = if (index >= 0) state.books.getOrNull(index + 1) else null
     Scaffold(modifier.fillMaxSize(), topBar = {
         Surface {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to Bible") }
-                Text(book?.let { BookNameUtils.getBookDisplayName(it, state.activeVersion) } ?: "Book guide",
-                    style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = galleryColumns(preferredColumns, maxWidth, LocalDensity.current.fontScale)
+                val allowTwoColumns = galleryColumns(2, maxWidth, LocalDensity.current.fontScale) == 2
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to Bible") }
+                    val name = book?.let { BookNameUtils.getBookDisplayName(it, state.activeVersion) } ?: "Book guide"
+                    TextButton(onClick = { chooseBook = true }, enabled = book != null && !state.isLoading,
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "Change book, $name" }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false))
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    GalleryLayoutToggle(columns, setColumns, allowTwoColumns, enabled = !state.isLoading)
+                }
             }
         }
     }, bottomBar = {
         if (book != null) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { previous?.let { onSelectBook(it.id) } }, enabled = previous != null && !state.isLoading) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { previous?.let { onSelectBook(it.id) } }, enabled = previous != null && !state.isLoading,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Icon(Icons.Default.ChevronLeft, "Previous book")
+                    previous?.let { Text(BookNameUtils.getBookDisplayName(it, state.activeVersion), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge) }
                 }
-                FilledTonalButton(onClick = { chooseBook = true }, enabled = !state.isLoading) { Text("All books") }
-                IconButton(onClick = { next?.let { onSelectBook(it.id) } }, enabled = next != null && !state.isLoading) {
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { next?.let { onSelectBook(it.id) } }, enabled = next != null && !state.isLoading,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    next?.let { Text(BookNameUtils.getBookDisplayName(it, state.activeVersion), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge) }
                     Icon(Icons.Default.ChevronRight, "Next book")
                 }
             }
         }
     }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val columns = galleryColumns(preferredColumns, maxWidth, LocalDensity.current.fontScale)
             when {
                 state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 book == null -> Text("Book unavailable", Modifier.padding(24.dp))
@@ -128,10 +154,10 @@ internal fun BookGuideContent(
                     val groups = remember(guide) { anchorGroups(guide) }
                     val chapterThemesIndex = 1 + (if (guide?.blocks.isNullOrEmpty()) 0 else 1)
                     val keyVersesIndex = chapterThemesIndex +
-                        (if (groups.isEmpty()) 0 else 1 + groups.sumOf { (_, anchors, block) -> 1 + if (block in state.collapsedBlocks) 0 else anchors.size })
+                        (if (groups.isEmpty()) 0 else 1 + groups.sumOf { (_, anchors, block) -> 1 + if (block in state.collapsedBlocks) 0 else (anchors.size + columns - 1) / columns })
                     val memoryIndex = keyVersesIndex + (if (guide?.keyVerses.isNullOrEmpty()) 0 else 1)
                     LazyColumn(state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
-                        modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                        modifier = Modifier.fillMaxSize()) {
                         item(key = "overview") {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text("${if (book.testament == "OT") "Old Testament" else "New Testament"} · ${book.chapters} chapters", style = MaterialTheme.typography.labelLarge,
@@ -171,6 +197,7 @@ internal fun BookGuideContent(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Chapter themes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterVertically))
                                 TextButton(onClick = onShowAll) { Text(if (state.showAllAnchors) "Hide all" else "Reveal all") }
+                                if (preferredColumns != columns) Text("One column fits this screen and text size.", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         groups.forEach { (label, anchors, block) ->
@@ -186,9 +213,16 @@ internal fun BookGuideContent(
                                     }
                                 }
                             }
-                            if (!collapsed) items(anchors, key = { "anchor-${it.chapter}" }) { anchor ->
-                                GuideAnchorCard(anchor, book.key, state.showAllAnchors || anchor.chapter in state.revealedAnchors,
-                                    state.gradedAnchorsOnThisPass[anchor.chapter], { onToggleAnchor(anchor.chapter) }, { onOpenReader(book.id, anchor.chapter) })
+                            if (!collapsed) items(anchors.chunked(columns), key = { "anchor-${it.first().chapter}" }) { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                    row.forEach { anchor ->
+                                        Box(Modifier.weight(1f)) {
+                                            GuideAnchorCard(anchor, book.key, state.showAllAnchors || anchor.chapter in state.revealedAnchors,
+                                                state.gradedAnchorsOnThisPass[anchor.chapter], { onToggleAnchor(anchor.chapter) }, { onOpenReader(book.id, anchor.chapter) })
+                                        }
+                                    }
+                                    if (row.size < columns) Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                         if (!guide?.keyVerses.isNullOrEmpty()) item(key = "key-verses") {
@@ -229,26 +263,42 @@ internal fun BookGuideContent(
                 }
             } }, confirmButton = { TextButton(onClick = { chooseChapter = false }) { Text("Done") } })
     }
-    if (chooseBook) GuideBookPicker(state.books, state.activeVersion, { chooseBook = false }, { chooseBook = false; onSelectBook(it) })
+    if (chooseBook) GuideBookPicker(state.books, state.activeVersion, book?.id, { chooseBook = false }, { chooseBook = false; onSelectBook(it) })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GuideAnchorCard(anchor: ChapterAnchor, bookKey: String, revealed: Boolean, interval: Int?, onReveal: () -> Unit, onRead: () -> Unit) {
     Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        ChapterPlateImage(bookKey, anchor.chapter, "Chapter ${anchor.chapter} illustration", Modifier.fillMaxWidth().aspectRatio(4f / 3f))
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Chapter ${anchor.chapter}", style = MaterialTheme.typography.titleMedium)
-            if (revealed || interval != null) {
-                Text(anchor.word, style = MaterialTheme.typography.headlineSmall)
+        ChapterPlateImage(bookKey, anchor.chapter, null,
+            Modifier.fillMaxWidth().aspectRatio(4f / 3f)
+                .testTag("chapter-artwork-${anchor.chapter}")
+                .clickable(role = Role.Button, onClickLabel = "Open Bible text", onClick = onRead)
+                .semantics { contentDescription = "Read chapter ${anchor.chapter}" },
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        val showAnswer = revealed || interval != null
+        if (interval == null) {
+            Row(Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = if (showAnswer) "Hide anchor" else "Show anchor", onClick = onReveal)
+                .semantics { if (showAnswer) contentDescription = "Hide anchor" }
+                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (showAnswer) anchor.word else "Show anchor", modifier = Modifier.weight(1f),
+                    style = if (showAnswer) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+                Icon(if (showAnswer) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            }
+        } else {
+            Text(anchor.word, style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        }
+        if (showAnswer) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(anchor.scene, style = MaterialTheme.typography.bodyLarge)
                 val links = listOfNotNull(anchor.prevWord?.let { "After $it" }, anchor.nextWord?.let { "Before $it" })
                 if (links.isNotEmpty()) Text(links.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (interval != null) Text("Next review in $interval days", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (interval == null) FilledTonalButton(onClick = onReveal) { Text(if (revealed) "Hide anchor" else "Show anchor") }
-                OutlinedButton(onClick = onRead) { Text("Read chapter ${anchor.chapter}") }
+                if (interval != null) Text("Next review in $interval days", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -272,21 +322,6 @@ private fun GuideKeyVerses(verses: List<GuideKeyVerse>, saved: Set<Triple<Int, I
             }
         }
     }
-}
-
-@Composable
-private fun GuideBookPicker(books: List<Book>, version: String, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Choose book") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(query, { query = it }, label = { Text("Find a book") }, singleLine = true)
-            LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                items(books.filter { it.nameEn.contains(query, true) || it.nameTe.contains(query, true) }, key = { it.id }) { book ->
-                    TextButton(onClick = { onSelect(book.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(BookNameUtils.getBookDisplayName(book, version)) }
-                }
-            }
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } })
 }
 
 private fun anchorGroups(guide: BookGuide?): List<Triple<String, List<ChapterAnchor>, Int>> {

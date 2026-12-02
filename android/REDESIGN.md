@@ -332,3 +332,291 @@ To verify chapter persistence, run the suite above (it ends the real-reader test
 at Genesis 2), force-stop only com.example.telugubible.uitest, then run
 com.example.telugubible.ReaderResumeTest in a separate instrumentation invocation.
 This is separate from the Activity recreation test and does not clear user data.
+
+## Immerse sentence reading — November 3, 2026
+
+The approved one-verse reader now defaults to left-aligned sentence blocks,
+26sp text, 1.6 line spacing, and modest separation between complete sentences.
+An appearance sheet saves text size, line spacing, serif/sans/system font,
+sentence/continuous layout, and app/paper/night palette independently of the
+chapter reader. Long verses scroll instead of shrinking. Focus retains the
+layout of hidden controls, removes their accessibility actions, and keeps
+Restore and an active audio Stop reachable. The shared memory-practice reader
+retains recall masking and exposure scoring.
+
+Reading boundaries use locale-aware ICU sentence analysis rather than the
+recall clause splitter. Tests cover raw-text preservation, abbreviations,
+quotes, punctuation, blank lines, fragments, Telugu, and Tamil. Sentence layout
+does not rewrite the verse; Continuous text remains available.
+
+Validation: six `ImmersedReaderDesignTest` local tests passed. On the connected
+Samsung, both `ImmersedReadingDesignTest` cases and
+`AppBaselineTest#immerseKeepsChapterAndRestoresControls` passed. These cover
+stable Focus bounds, saved appearance after reopening, audio Stop availability,
+320dp / 200% text scrolling in three scripts and light/dark palettes, and actual
+Reader entry, verse navigation, single-verse audio, exit, and selection retention.
+The appearance sheet is tested on-device; nested dialog interaction under
+Robolectric was unreliable. Full TalkBack walkthrough and all fold/rotation
+combinations remain separate acceptance checks.
+
+Approved follow-up: Immerse's default layout is now **Phrase blocks**. It also
+breaks after commas and semicolons, retaining punctuation, closing quotes, and
+source whitespace. Commas within numbers such as `1,000` stay intact; colons
+retain their existing behavior. Continuous text and recall scoring are unchanged.
+Seven local Immerse tests passed, including phrase boundaries in English, Telugu,
+and Tamil. Both device Immerse tests passed after the phone was unlocked,
+covering the visible comma breaks, continuous layout, appearance persistence,
+Focus, and large-text scrolling. The regular app was updated in place.
+
+## Chapter artwork refresh — November 3, 2026
+
+The chapter gallery previously returned cached images indefinitely. Job's old
+42 images remained on the phone despite the updated PNG files being published.
+The loader now displays cached artwork immediately and revalidates on first use
+in each process, or when reopened after a five-minute memory-cache interval.
+ETag/Last-Modified conditional requests avoid downloading unchanged images;
+failed requests retain the offline image and can retry after one minute.
+PNG remains preferred over JPG, including when a newer PNG replaces an older
+JPG. Decoding succeeds before atomic disk replacement, and decoded memory is
+bounded to 32 MiB with image dimensions sampled to at most 1536 pixels.
+
+Seven native Android cache tests passed: legacy replacement, memory expiration
+and 304 responses, restart refresh, offline/invalid-image recovery, JPG-to-PNG
+migration, corrupt cache recovery, and cancellation. These run on-device because
+Windows/Robolectric file-rename behavior differs from Android's AtomicFile.
+All 42 Job PNGs were fetched from the published site and copied into the regular
+app's image cache; all 42 on-device SHA-256 hashes matched the downloaded files.
+During delivery Android reported a new installation time and package UID, with
+the previous cache gone. No uninstall or app-data-clear command was performed;
+preservation of earlier personal progress could not be confirmed.
+
+## Verse and collection import fixes — November 13, 2026
+
+Memory previews and saved passages now exclude editorial headings. BSB uses the
+clean source-text corrections; remote text removes heading markup, with known
+LSB Psalm superscriptions handled separately. Verified the reported Psalm 14:1,
+Psalm 32:1–2, and John 1:1 examples against live LSB on the phone. Existing saved
+references use the same cleanup when reloaded.
+
+Add Verse search uses only the selected translation and displays one book name
+in that translation's language. Today's redundant New collection shortcut was
+removed; creation remains in Manage collections.
+
+Preset import keeps progress visible through saving, chapter downloads, and
+library refresh. Missing chapters download with concurrency limited to three;
+the artificial per-entry delay is removed. Repeated taps cannot overlap imports.
+Collection totals reflect actual saved passages: the 75-entry Well-Known preset
+contains both 2 Corinthians 5:17 and 5:17–19, resulting in 74 unique passages.
+
+Validation: 261 of 262 tests passed in the full unit run; the new import test
+initially assumed 75 unique passages. After correcting that assumption and the
+displayed total, all 20 focused repository, Today, and text-cleanup tests passed.
+All 14 device checks passed, including English/Telugu labels, collection actions,
+large text and themes, and a live uncached import. That import fetched all 63
+required LSB chapters in 5.074 seconds on the test connection and verified that
+every passage had selected-version text cached.
+The regular app was updated in place and launched successfully. Android retained
+its first-install timestamp, and the original 30-second screen timeout was restored.
+
+## Practice position and ordering — November 13, 2026
+
+Immerse now shows `Verse N of total` below the reference, including when controls
+are hidden. Practice has a Verse order menu beside its mode picker; Immerse has
+the same options through the sort icon beside audio. Bible order uses book,
+chapter, and verse; Random order reshuffles the current queue and supports
+Shuffle again. Selecting any order starts at the first verse of the reordered
+queue, including selecting Bible order again or choosing Shuffle again.
+
+Queue IDs, position, and order are saved together in a database transaction.
+Restoring the session keeps the saved permutation. Reordering preserves review
+history, attempts, and hint exposure; it pauses active practice audio and clears
+its old playback position before the next playback uses the new queue.
+
+All 26 focused local tests passed, including restoration and exposure retention.
+All six phone checks passed across navigation, ordering menus, focus mode,
+English/Telugu/Tamil at double text size, themes, and reveal/grade flows. The
+large-text test measures visible line edges because a paragraph's available
+width can exceed the measured box of a short counter without clipping its text.
+The regular app was updated in place and launched; its first-install timestamp
+was retained and the original 30-second screen timeout was restored.
+
+## Practice memory redesign — November 13, 2026
+
+Implemented the approved Practice/Immerse proposal. Practice starts with Learn,
+Recall, and Listen, with due/whole-collection choices and a shared order control.
+Counts describe saved passages (a verse range is one item). Reordering and
+changing the practice set restart at passage 1 and stop the old audio queue.
+Due counts refresh after a saved review, and feedback uses the actual next due
+date from the existing scheduler, including at the end of the queue.
+
+Recall starts without text cues. Type and Recite share sequence-aligned word
+feedback for missing, changed, and extra words. Speech transcripts can be edited
+before comparison; recording remains explicitly initiated by the user. Partial
+word matches cannot receive a successful unaided recall grade. First letters,
+Blanks, Word order, reading, and listening save assisted-practice records without
+changing the verse's recall schedule. Exposure survives mode/order changes and
+session restoration. Reference recall has a separate history. Existing saved
+verses and review records are retained, with no database reset or schema change.
+
+Build a passage supports cumulative read/hide/check practice, smaller user-chosen
+parts, joining adjacent thoughts, whole-passage context, and optional reflection.
+First letters preserves script graphemes and can hide all cues before a check.
+Blanks offers selected words, a complete thought, or the whole passage. Word
+order uses sentence boundaries, independently selectable duplicate words, undo,
+and reset. These are learning supports, not evidence of lasting mastery.
+
+Listen offers Pause for recall and Continuous listening. Completion in the first
+style hides the passage for a manual attempt; continuous playback retains repeat,
+speed, background audio, and queue advancement. Listening does not award a recall
+grade. Repeat/advance controls only appear for continuous playback.
+
+Immerse defaults to coherent paragraphs, preserving verse boundaries in saved
+ranges. Optional Thought focus keeps adjacent context available and hides that
+context during recall. Movement remains manual. Appearance includes typeface,
+size, line spacing, reading width, and palette. Thought boundaries use complete
+sentences as a conservative fallback, not automatic comma/semicolon splitting
+or a claim of semantic understanding. Source wording is not rewritten.
+
+Theme recall withholds the image until requested or revealed. Requesting the
+image cannot award a recall grade, including after rotation. Anchor logs retain
+the target direction. Daily mixed practice applies the same assisted/unaided
+distinction; retention summaries exclude practice/reference activity from verse
+recall metrics. The existing scheduling algorithm is unchanged.
+
+All 271 local tests passed with no failures or skips, including pause-for-recall,
+guided learning at double text size, transcript states, word alignment, separate
+activity histories, rollback, restoration, and order changes. Both regular and
+isolated debug builds succeeded. The isolated app and its instrumentation APK
+are installed. Phone validation was completed on November 14: all 24 distinct
+device checks passed (25 executions, including one repeated screenshot check).
+Coverage includes all learning modes, recall/reference histories, aligned typed
+feedback, ordering, theme/anchor flows, listening errors, real pause-for-recall,
+continuous background playback and return position, and next-chapter playback
+with the screen off. Long English, Telugu, and Tamil passages scroll at double
+text size without horizontal text clipping. Appearance settings persist, and
+quiet reading retains its text viewport. Test expectations were updated for
+coherent paragraphs and passage counters; dialog screenshots now capture the
+composited display instead of relying on Compose-root ordering.
+
+The regular app was updated in place and launched successfully. The user database
+SHA-256 was identical immediately before and after installation, and Android
+retained the original first-install timestamp. The updated Practice screen shows
+262 existing passages. Visually checked the regular app's start screen and LSB
+John 1:1 in Immerse, including the visible counter and compact bottom controls.
+No grades were submitted to the regular app during validation. The original
+30-second screen timeout was restored. No claim of improved long-term memory is
+made from UI or automated tests; delayed-recall evaluation remains a separate
+user study.
+
+## Complete key-verse collection import — November 14, 2026
+
+The guide contains 206 source entries. Seventy-seven entries, from Job through
+Malachi, store only chapter:verse; the importer previously omitted them because
+it did not supply their stored book. It also kept only the first parsed reference
+from `Philemon 1:10, 16`. Imports now qualify bare references with the row's book,
+retain every parsed reference, and reject unreadable or mismatched references
+before writing passages. The complete result is 207 distinct saved passages
+covering all 66 books, including both Philemon 1:10 and 1:16.
+
+Collection metadata derives its count from the entries. Removed misleading
+66/206-verse labels from the import choices. Progress uses the actual distinct
+passage total, and completion separates new passages from already-saved ones.
+Re-importing attaches existing passages to the collection without resetting their
+review records or inserting duplicates.
+
+Validation: all 21 targeted repository/Today local tests and both phone checks
+passed. The regression fixture reproduces the old 129-passage result, confirms
+78 additions, preserves an existing graded record, checks all book memberships,
+and verifies that a second import adds zero. Malformed-source validation confirms
+that no partial import is written. The regular app was updated in place; its
+library was empty immediately before this update, so the live import added the
+full 207 passages. Verified the collection card's 207 total, all 66 book IDs,
+both Philemon entries, and cached LSB text for every imported verse. Restored the
+original 30-second screen timeout.
+
+## Awake Immerse and continuous Bible reading — November 19, 2026
+
+Approved for both silent reading and audio. Both Immerse entry points now share
+an enabled-by-default Keep Immerse awake preference. The Compose screen-on
+request belongs to the visible dialog content; it does not alter the device's
+timeout, brightness, or lock settings. Reading appearance exposes the switch,
+and regular reader settings expose the same preference.
+
+Bible Immerse keeps its session open across chapter/book boundaries, goes back
+to the previous chapter's actual last verse, and displays the selected version.
+Listen from here queues the remaining chapter and follows service playback into
+the next chapter. Explicit exit stops that session; backgrounding or rotating
+the Bible Immerse screen does not stop the foreground speech service. Collection
+Immerse retains its collection order and navigation.
+
+The regular reader renders a bounded window of up to five chapters with stable
+paragraph keys. Prefetching does not change the active chapter or saved position.
+Scrolling updates the chapter picker and saves a verse position; explicit jumps
+reset the viewport. Prepending and evicting chapters retain the visible anchor.
+Verse selection/reference actions remain scoped to their chapter. Scrolling away
+from speech suspends automatic following and provides Return to audio.
+
+Continue chapters defaults on for Bible reading and listening and persists in
+existing settings storage. Disabling it retains explicit chapter navigation.
+Selected-verse speech stays bounded, the Bible never wraps at Revelation, and
+loading failures retain the current text with Retry. Reader/service loads use
+the selected translation without substituting bundled BSB on network failure.
+Headings remain those supplied by the selected edition; loading a chapter no
+longer requires fetching another edition's headings. Highlighting metadata is
+read without downloading the saved practice library.
+
+Validation: all 57 targeted local tests passed, with no failures or skips.
+Coverage includes the 27 existing reader regressions, chapter/book boundaries,
+position restoration, cancellation, unavailable chapters, scoped selections,
+remaining-verse speech queues, audio follow/return, settings, and Immerse.
+Native-rendered Compose tests cover short-chapter scrolling, keeping Immerse
+open across both directions of a boundary, and the shared awake preference at
+double text size. Reviewed the generated reader and Immerse previews. Both the
+regular APK and isolated app/test APKs build successfully; package identities
+were checked.
+
+All eight targeted tests passed on the Samsung SM_F971U1 in the isolated app:
+Immerse forward/reverse chapter navigation, continuous-scroll position tracking,
+both Immerse screens staying awake through 18 seconds of inactivity with a
+15-second device timeout, Immerse audio continuation with manual screen lock,
+reader audio crossing a chapter boundary with the screen off, audio crossing a
+book boundary, and selected-verse speech stopping after its queue. Reviewed
+phone captures of the chapter transition and continuous reader. Test fixtures
+restore reading preferences/position and remove their temporary practice data.
+
+Updated regular Remora in place on November 19 at 11:46. The complete user
+database had the same SHA-256 before and after installation, preserving all
+207 saved passages, their collection memberships, and the existing review
+record. The original November 13 first-install timestamp remains unchanged.
+The app launched successfully and restored Psalms 99 in LSB; its Today screen
+still showed 207 verses. Restored the original 30-second device screen timeout.
+
+## Chapter book picker and gallery layout controls — December 2, 2026
+
+Implemented the approved Android design. The chapter guide's book name opens a
+Material 3 bottom sheet with cover thumbnails, chapter counts, theme words,
+selected-book state, and Old/New Testament filters. Search spans all 66 books;
+results display names from the selected Bible edition. Selecting a book closes
+the sheet immediately. Previous/next book navigation remains at the bottom.
+
+Bible and chapter galleries share compact one/two-column icon controls and one
+saved preference. Both controls have 48dp targets and accessible descriptions.
+Narrow screens and large text show the effective one-column state and disable
+two columns while retaining the saved preference for wider layouts. Full-width
+art and existing reading, guide, anchor, and practice actions remain available.
+Picker thumbnails use sampled image decoding. The Bible tab consumes its
+parent's applied window insets to avoid duplicate top and bottom padding.
+
+Validation: six BookGuideViewModel local tests and all nine targeted isolated
+phone tests passed. Device coverage includes cross-testament search, immediate
+selection, selected-edition names, empty results, shared layout persistence,
+narrow-layout fallback, large English/Telugu text in four themes, image widths,
+reader/guide entry points, anchor actions, and chapter-theme jump behavior.
+The final regular build passed and was installed in place on the Samsung
+SM_F971U1. The installed APK matches the build's SHA-256; app identity and the
+November 13 first-install time are unchanged. The user database's SHA-256 is
+identical immediately before and after installation. Manually checked the final
+Bible header spacing and full-width gallery on the installed regular app.
+Restored and verified the original one-column preference and 30-second device
+screen timeout. The final manual picker capture remains pending because the
+phone was changing screens between actions; the isolated picker tests passed.

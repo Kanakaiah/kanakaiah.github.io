@@ -76,7 +76,7 @@ class DailySessionViewModelTest {
         assertEquals(1, vm.uiState.value.gradeCeiling)
         vm.gradeCurrent(5)
         advanceUntilIdle()
-        assertEquals(1, repository.getReviewLog().single().score)
+        assertEquals(0, repository.getReviewLog().single().score)
         assertEquals(4, repository.getReviewLog().single().cueLevel)
     }
 
@@ -92,12 +92,12 @@ class DailySessionViewModelTest {
         vm.exitImmersed()
         vm.setVerseMode(PracticeMode.SPEECH)
         vm.recordSpeechAttempt(100, "answer")
-        assertEquals(3, vm.uiState.value.gradeCeiling)
+        assertEquals(1, vm.uiState.value.gradeCeiling)
         vm.gradeCurrent(5)
         advanceUntilIdle()
-        assertEquals(3, repository.getReviewLog().single().score)
-        assertEquals(3, repository.getReviewLog().single().cueLevel)
-        assertEquals(3, vm.uiState.value.outcomes.single().score)
+        assertEquals(0, repository.getReviewLog().single().score)
+        assertEquals(4, repository.getReviewLog().single().cueLevel)
+        assertEquals(0, vm.uiState.value.outcomes.single().score)
     }
 
     @Test
@@ -304,15 +304,15 @@ class DailySessionViewModelTest {
         vm.recordSpeechAttempt(accuracy = 85, committedText = "In the beginning God created")
         assertTrue(vm.uiState.value.isRevealed)
         assertEquals(85, vm.uiState.value.verseAccuracy)
-        assertEquals(4, vm.uiState.value.gradeCeiling) // 85% is >= 75% -> ceiling 4
+        assertEquals(1, vm.uiState.value.gradeCeiling) // Missing wording requires another review.
 
-        vm.gradeCurrent(score = 5) // Should be capped to 4
+        vm.gradeCurrent(score = 5) // Cannot mark incomplete wording as independent success.
         advanceUntilIdle()
 
         val logs = repository.getReviewLog()
         val speechLog = logs.firstOrNull { it.mode == "speech" }
         assertNotNull(speechLog)
-        assertEquals(4, speechLog!!.score)
+        assertEquals(1, speechLog!!.score)
         assertEquals(0.85, speechLog.measuredAccuracy!!, 0.001)
     }
 }

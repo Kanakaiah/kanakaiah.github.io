@@ -28,11 +28,13 @@ import java.io.File
 class PracticeDesignTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Test fun compactReviewSupportsLargeTextPalettesAndGradeLimits() {
         val palette = mutableStateOf("white")
         val telugu = mutableStateOf(false)
         var grade = 0
         var exited = false
+        var order by mutableStateOf<PracticeVerseOrder?>(null)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
@@ -41,7 +43,10 @@ class PracticeDesignTest {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             PracticeHeader("Verse practice", "A collection with a longer name", 2, 12, { exited = true })
                             Text(if (telugu.value) "ఆదికాండము 1:1" else "Genesis 1:1")
-                            PracticeModePicker(PracticeMode.READ, {})
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PracticeModePicker(PracticeMode.READ, {})
+                                PracticeOrderMenu(order, { order = it })
+                            }
                             ReviewAnswer(if (telugu.value) "ఆదియందు దేవుడు భూమ్యాకాశములను సృజించెను." else "In the beginning God created the heaven and the earth.", null, null)
                             ReviewGrades(3, { grade = it })
                         }
@@ -58,6 +63,11 @@ class PracticeDesignTest {
                 screenshot("practice-compact-$name-${if (isTelugu) "te" else "en"}-150")
             }
         }
+        compose.onNodeWithText("Verse order").performScrollTo().performClick()
+        compose.onNodeWithText("Bible order · Genesis to Revelation").performClick()
+        compose.onNodeWithText("Bible order").performScrollTo().performClick()
+        compose.onNodeWithText("Random order").performClick()
+        compose.runOnIdle { assertEquals(PracticeVerseOrder.RANDOM, order) }
         compose.onNodeWithText("Hard").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(3, grade) }
         compose.onNodeWithContentDescription("Exit to Today").performScrollTo().performClick()
