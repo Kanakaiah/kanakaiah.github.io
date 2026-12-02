@@ -1,5 +1,7 @@
 # Remora 66 Books Cover Art Prompts
 
+Approved cover revisions (2026-12-02) use book-specific scenes and passage references from `prompts/book-cover-scenes.json`. Rebuild with `node scripts/build_66_book_prompts.mjs`. Sections without an approved scene are preserved unchanged.
+
 This document contains the official image generation prompts for all **66 Book Cover cards** in the Remora Bible app (Old Testament & New Testament).
 
 These images serve as the primary visual identity for each book across the Bible Browser, Home Dashboard, and Theme Flashcards.
@@ -72,15 +74,16 @@ A dramatic, cinematic biblical illustration representing the Book of Deuteronomy
 
 ### ── HISTORICAL BOOKS ──
 
-#### 6. Joshua — JORDAN
-- **Theme Word:** JORDAN (Visual Anchor)
-- **Key Word:** POSSESS (Theological Heartbeat)
+#### 6. Joshua — JERICHO WALLS
+- **Theme Word:** JERICHO WALLS (Visual Anchor)
+- **Key Word:** INHERITANCE (Theological Heartbeat)
 - **Subtitle:** Every Promise Kept — Every Enemy Conquered
 - **Chapters:** 24 chapters
 - **Filename:** `joshua.png`
+- **Passages:** Joshua 6:6–20; Numbers 4:5–6
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Joshua. Symbolizes 'JORDAN' and 'POSSESS' — Every Promise Kept — Every Enemy Conquered. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Joshua book cover for Remora. Visual theme: JERICHO WALLS; key idea: INHERITANCE. Passage references: Joshua 6:6–20; Numbers 4:5–6. Scene: Priests sound ram’s horns while carrying the ark on shoulder poles outside Jericho as its walls collapse. The ark must be entirely wrapped in its blue transport covering, including its top: no exposed gold lid or visible cherub figures. Keep the trumpeters, falling walls and advancing people as the focal action. No graphic injuries or modern weapons. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 7. Judges — YOKE
@@ -116,15 +119,16 @@ A dramatic, cinematic biblical illustration representing the Book of Ruth. Symbo
 A dramatic, cinematic biblical illustration representing the Book of 1 Samuel. Symbolizes 'HORN' and 'ANOINT' — The Last Judge, the First King, the Heart God Chose. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
 ```
 
-#### 10. 2 Samuel — HARP
-- **Theme Word:** HARP (Visual Anchor)
+#### 10. 2 Samuel — DANCING KING
+- **Theme Word:** DANCING KING (Visual Anchor)
 - **Key Word:** COVENANT (Theological Heartbeat)
 - **Subtitle:** A King After God's Heart Who Broke His Own
 - **Chapters:** 24 chapters
 - **Filename:** `2samuel.png`
+- **Passages:** 2 Samuel 6:12–16; Numbers 4:5–6
 
-```
-A dramatic, cinematic biblical illustration representing the Book of 2 Samuel. Symbolizes 'HARP' and 'COVENANT' — A King After God's Heart Who Broke His Own. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: 2 Samuel book cover for Remora. Visual theme: DANCING KING; key idea: COVENANT. Passage references: 2 Samuel 6:12–16; Numbers 4:5–6. Scene: David dances joyfully before the ark’s procession into Jerusalem, wearing a modest white linen ephod and simple linen clothing rather than a heavy royal cloak. Musicians and bearers follow. The ark on shoulder poles is entirely concealed beneath its blue transport covering, with no exposed cherub statues. Joyful worship, natural human movement, no nudity. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 11. 1 Kings — TEMPLE
@@ -149,15 +153,16 @@ A dramatic, cinematic biblical illustration representing the Book of 1 Kings. Sy
 A dramatic, cinematic biblical illustration representing the Book of 2 Kings. Symbolizes 'CHAIN' and 'EXILE' — The Long Slow Slide Into Captivity. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
 ```
 
-#### 13. 1 Chronicles — GENEALOGY
-- **Theme Word:** GENEALOGY (Visual Anchor)
-- **Key Word:** PREPARE (Theological Heartbeat)
+#### 13. 1 Chronicles — TEMPLE PLANS
+- **Theme Word:** TEMPLE PLANS (Visual Anchor)
+- **Key Word:** WORSHIP (Theological Heartbeat)
 - **Subtitle:** Building a People Worthy of God's House
 - **Chapters:** 29 chapters
 - **Filename:** `1chronicles.png`
+- **Passages:** 1 Chronicles 22:1–5; 28:9–19; 29:1–9
 
-```
-A dramatic, cinematic biblical illustration representing the Book of 1 Chronicles. Symbolizes 'GENEALOGY' and 'PREPARE' — Building a People Worthy of God's House. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: 1 Chronicles book cover for Remora. Visual theme: TEMPLE PLANS; key idea: WORSHIP. Passage references: 1 Chronicles 22:1–5; 28:9–19; 29:1–9. Scene: Older David gives young Solomon the temple plans beside carefully gathered timber, stone and precious materials. A small tabletop model is an illustrative planning aid. In the distance show an open prepared hill and stacked supplies, not a completed temple or temple walls under construction: the book emphasizes David preparing for Solomon to build. Fine ancient marks may appear on the planning scroll. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 14. 2 Chronicles — FIRE
@@ -239,15 +244,16 @@ A dramatic, cinematic biblical illustration representing the Book of Psalms. Sym
 A dramatic, cinematic biblical illustration representing the Book of Proverbs. Symbolizes 'PATH' and 'WISDOM' — The Architecture of a Life Well Lived. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
 ```
 
-#### 21. Ecclesiastes — SMOKE
-- **Theme Word:** SMOKE (Visual Anchor)
+#### 21. Ecclesiastes — FOUR SEASONS
+- **Theme Word:** FOUR SEASONS (Visual Anchor)
 - **Key Word:** VANITY (Theological Heartbeat)
 - **Subtitle:** Everything Under the Sun Is Vapor — Except God
 - **Chapters:** 12 chapters
 - **Filename:** `ecclesiastes.png`
+- **Passages:** Ecclesiastes 1:2–11; 3:1–13
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Ecclesiastes. Symbolizes 'SMOKE' and 'VANITY' — Everything Under the Sun Is Vapor — Except God. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Ecclesiastes book cover for Remora. Visual theme: FOUR SEASONS; key idea: VANITY. Passage references: Ecclesiastes 1:2–11; 3:1–13. Scene: A contemplative ancient teacher sits on a rocky rise above a landscape passing through spring blossom, summer harvest, autumn leaves and winter bareness. The four seasons are a poetic visual summary of changing times, not four climates literally visible at once. Plain weathered rock and a few fallen leaves sit beside the teacher. No hourglass, clock, mechanical timepiece or modern object. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 22. Song of Solomon — VINEYARD
@@ -263,15 +269,16 @@ A dramatic, cinematic biblical illustration representing the Book of Song of Sol
 
 ### ── MAJOR PROPHETS ──
 
-#### 23. Isaiah — COAL
-- **Theme Word:** COAL (Visual Anchor)
-- **Key Word:** SALVATION (Theological Heartbeat)
+#### 23. Isaiah — BURNING COAL
+- **Theme Word:** BURNING COAL (Visual Anchor)
+- **Key Word:** HOLY (Theological Heartbeat)
 - **Subtitle:** The Gospel Before the Gospel Was Written
 - **Chapters:** 66 chapters
 - **Filename:** `isaiah.png`
+- **Passages:** Isaiah 6:1–7
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Isaiah. Symbolizes 'COAL' and 'SALVATION' — The Gospel Before the Gospel Was Written. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Isaiah book cover for Remora. Visual theme: BURNING COAL; key idea: HOLY. Passage references: Isaiah 6:1–7. Scene: Isaiah kneels in the smoke-filled visionary temple as a seraph brings a glowing coal held in tongs toward his lips. Show the foreground seraph with exactly six wings: two covering its face, two covering its feet, and two extended in flight. The altar and radiant throne recede behind. A prophetic vision; keep the coal and cleansing gesture clear, with no graphic burn or exposed angel face. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 24. Jeremiah — TEARS
@@ -408,15 +415,16 @@ A dramatic, cinematic biblical illustration representing the Book of Nahum. Symb
 A dramatic, cinematic biblical illustration representing the Book of Habakkuk. Symbolizes 'WATCHTOWER' and 'TRUST' — I Will Wait on My Watchtower Though Everything Shakes. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
 ```
 
-#### 36. Zephaniah — FIRE
-- **Theme Word:** FIRE (Visual Anchor)
-- **Key Word:** DAY (Theological Heartbeat)
+#### 36. Zephaniah — SEARCHING WITH LAMPS
+- **Theme Word:** SEARCHING WITH LAMPS (Visual Anchor)
+- **Key Word:** DAY OF THE LORD (Theological Heartbeat)
 - **Subtitle:** The Day That Burns — and Then Sings
 - **Chapters:** 3 chapters
 - **Filename:** `zephaniah.png`
+- **Passages:** Zephaniah 1:12–13; 3:12–17
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Zephaniah. Symbolizes 'FIRE' and 'DAY' — The Day That Burns — and Then Sings. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Zephaniah book cover for Remora. Visual theme: SEARCHING WITH LAMPS; key idea: DAY OF THE LORD. Passage references: Zephaniah 1:12–13; 3:12–17. Scene: A searching figure carries a small ancient clay oil lamp through a dark Jerusalem street while complacent people sit by stored goods. The raised hand naturally supports a shallow terracotta wick lamp with a small flame, not a glass-and-metal lantern. Keep the ancient street, people and searching light readable. The searching figure is representative prophetic imagery, not a claim that God appeared bodily as this man. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 37. Haggai — RUINS
@@ -430,15 +438,16 @@ A dramatic, cinematic biblical illustration representing the Book of Zephaniah. 
 A dramatic, cinematic biblical illustration representing the Book of Haggai. Symbolizes 'RUINS' and 'PRIORITY' — Put God's House First — Then Watch Everything Change. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
 ```
 
-#### 38. Zechariah — LAMPSTAND
-- **Theme Word:** LAMPSTAND (Visual Anchor)
-- **Key Word:** RESTORE (Theological Heartbeat)
+#### 38. Zechariah — GOLDEN LAMPSTAND
+- **Theme Word:** GOLDEN LAMPSTAND (Visual Anchor)
+- **Key Word:** SPIRIT (Theological Heartbeat)
 - **Subtitle:** The Coming King Who Will Fill All Creation
 - **Chapters:** 14 chapters
 - **Filename:** `zechariah.png`
+- **Passages:** Zechariah 4:1–14
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Zechariah. Symbolizes 'LAMPSTAND' and 'RESTORE' — The Coming King Who Will Fill All Creation. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Zechariah book cover for Remora. Visual theme: GOLDEN LAMPSTAND; key idea: SPIRIT. Passage references: Zechariah 4:1–14. Scene: A golden lampstand stands between exactly two olive trees. Its upper reservoir bowl is clearly visible and feeds exactly seven small burning oil lamps through slender channels. Two gold pipes from the olive branches supply the bowl. Focus on the distinctive bowl, seven lamps and living oil supply; no wax candles, extra lampstand, generic menorah without a reservoir, or unrelated horse riders. A prophetic vision rather than ordinary physical plumbing. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 39. Malachi — SUN
@@ -464,9 +473,10 @@ A dramatic, cinematic biblical illustration representing the Book of Malachi. Sy
 - **Subtitle:** The Promised King in Whom All Is Fulfilled
 - **Chapters:** 28 chapters
 - **Filename:** `matthew.png`
+- **Passages:** Matthew 21:1–11; 28:18–20
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Matthew. Symbolizes 'CROWN' and 'KINGDOM' — The King Who Came to Rule. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Matthew book cover for Remora. Visual theme: KING; key idea: FULFILLED. Passage references: Matthew 21:1–11; 28:18–20. Scene: Jesus rides a humble donkey toward Jerusalem while people spread cloaks and lift palm branches. A clear, dignified central figure in plain first-century Jewish clothing conveys the promised king through the narrated entry. Keep the Jesus in the main scene uncrowned and without wings. Ancient limestone city, warm morning light, modest crowd rather than a crowded collage. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show a dignified head-and-shoulders portrait of a king in ancient robes with a simple gold crown, expressing Christ as King. No wings or modern royal regalia. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 41. Mark — SERVANT
@@ -475,9 +485,10 @@ A dramatic, cinematic biblical illustration representing the Book of Matthew. Sy
 - **Subtitle:** The Servant Who Immediately Moves with Power
 - **Chapters:** 16 chapters
 - **Filename:** `mark.png`
+- **Passages:** Mark 1:29–34; 10:42–45
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Mark. Symbolizes 'WHIRLWIND' and 'SERVANT' — The Unstoppable Son Who Serves. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Mark book cover for Remora. Visual theme: SERVANT; key idea: IMMEDIATELY. Passage references: Mark 1:29–34; 10:42–45. Scene: Jesus bends compassionately beside Simon’s mother-in-law and gently helps her rise from a low sleeping mat in a simple Galilean home. A few disciples witness the quiet act of service. Clear hands and caring human interaction embody the servant theme. No hospital equipment or foot-washing scene imported from John. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show a majestic lion’s head and shoulders, with a clear golden mane, as the traditional Gospel emblem. The lion is only in the framed picture, not physically present in the room. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 42. Luke — COMPASSION
@@ -486,9 +497,10 @@ A dramatic, cinematic biblical illustration representing the Book of Mark. Symbo
 - **Subtitle:** Fatherly Compassion for the Lost and the Found
 - **Chapters:** 24 chapters
 - **Filename:** `luke.png`
+- **Passages:** Luke 10:30–37
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Luke. Symbolizes 'LANTERN' and 'LOST' — The God Who Searches in the Dark. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Luke book cover for Remora. Visual theme: COMPASSION; key idea: LOST FOUND. Passage references: Luke 10:30–37. Scene: The compassionate Samaritan kneels beside an injured traveler on the rocky road, carefully binding his forearm with clean cloth while a donkey waits nearby with oil and wine jars. The traveler is modestly covered and responsive, with no graphic wound. One coherent parable scene expressing mercy toward a stranger; no modern lantern. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show the head and shoulders of a calm strong ox with two clear horns, as the traditional Gospel emblem. The ox is only in the framed picture, not another animal on the road. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 43. John — WORD
@@ -497,9 +509,10 @@ A dramatic, cinematic biblical illustration representing the Book of Luke. Symbo
 - **Subtitle:** The Living Word — Believe and Have Eternal Life
 - **Chapters:** 21 chapters
 - **Filename:** `john.png`
+- **Passages:** John 1:1–14,35–39
 
-```
-A dramatic, cinematic biblical illustration representing the Book of John. Symbolizes 'EAGLE' and 'BELIEVE' — Soaring Into the Depths of Eternal Life. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: John book cover for Remora. Visual theme: WORD; key idea: BELIEVE. Passage references: John 1:1–14,35–39. Scene: Jesus, plainly human and fully clothed in first-century Jewish garments, stands in warm dawn light beside the Jordan as two attentive disciples approach to follow him. Water, open sky and natural light quietly evoke life and light in the prologue. This combines the prologue’s themes with the early calling scene. No winged Jesus, floating printed words or modern Bible book. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show a clear noble eagle with its head and upper wings visible against a simple sky, as the traditional Gospel emblem. The eagle belongs only to the framed picture, not a giant apparition over the river. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 ### ── ACTS ──

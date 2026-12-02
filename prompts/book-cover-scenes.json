@@ -1,0 +1,46 @@
+{
+  "matthew": {
+    "reference": "Matthew 21:1–11; 28:18–20",
+    "scene": "Jesus rides a humble donkey toward Jerusalem while people spread cloaks and lift palm branches. A clear, dignified central figure in plain first-century Jewish clothing conveys the promised king through the narrated entry. Keep the Jesus in the main scene uncrowned and without wings. Ancient limestone city, warm morning light, modest crowd rather than a crowded collage. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show a dignified head-and-shoulders portrait of a king in ancient robes with a simple gold crown, expressing Christ as King. No wings or modern royal regalia."
+  },
+  "mark": {
+    "reference": "Mark 1:29–34; 10:42–45",
+    "scene": "Jesus bends compassionately beside Simon’s mother-in-law and gently helps her rise from a low sleeping mat in a simple Galilean home. A few disciples witness the quiet act of service. Clear hands and caring human interaction embody the servant theme. No hospital equipment or foot-washing scene imported from John. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show a majestic lion’s head and shoulders, with a clear golden mane, as the traditional Gospel emblem. The lion is only in the framed picture, not physically present in the room."
+  },
+  "luke": {
+    "reference": "Luke 10:30–37",
+    "scene": "The compassionate Samaritan kneels beside an injured traveler on the rocky road, carefully binding his forearm with clean cloth while a donkey waits nearby with oil and wine jars. The traveler is modestly covered and responsive, with no graphic wound. One coherent parable scene expressing mercy toward a stranger; no modern lantern. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show the head and shoulders of a calm strong ox with two clear horns, as the traditional Gospel emblem. The ox is only in the framed picture, not another animal on the road."
+  },
+  "john": {
+    "reference": "John 1:1–14,35–39",
+    "scene": "Jesus, plainly human and fully clothed in first-century Jewish garments, stands in warm dawn light beside the Jordan as two attentive disciples approach to follow him. Water, open sky and natural light quietly evoke life and light in the prologue. This combines the prologue’s themes with the early calling scene. No winged Jesus, floating printed words or modern Bible book. Include one intentional picture-in-picture inset in the upper-right corner: a small square painted illustration with a thin muted antique-gold frame, about 23 percent of the full image width, inset about 8 percent from the top and right edges. The inset has its own simple painted background and is clearly a framed picture, not a supernatural figure appearing in the main scene. Keep the main narrative dominant, with no face or important action covered. No lettering inside or outside the inset. Inside this inset show a clear noble eagle with its head and upper wings visible against a simple sky, as the traditional Gospel emblem. The eagle belongs only to the framed picture, not a giant apparition over the river."
+  },
+  "joshua": {
+    "reference": "Joshua 6:6–20; Numbers 4:5–6",
+    "scene": "Priests sound ram’s horns while carrying the ark on shoulder poles outside Jericho as its walls collapse. The ark must be entirely wrapped in its blue transport covering, including its top: no exposed gold lid or visible cherub figures. Keep the trumpeters, falling walls and advancing people as the focal action. No graphic injuries or modern weapons."
+  },
+  "2samuel": {
+    "reference": "2 Samuel 6:12–16; Numbers 4:5–6",
+    "scene": "David dances joyfully before the ark’s procession into Jerusalem, wearing a modest white linen ephod and simple linen clothing rather than a heavy royal cloak. Musicians and bearers follow. The ark on shoulder poles is entirely concealed beneath its blue transport covering, with no exposed cherub statues. Joyful worship, natural human movement, no nudity."
+  },
+  "1chronicles": {
+    "reference": "1 Chronicles 22:1–5; 28:9–19; 29:1–9",
+    "scene": "Older David gives young Solomon the temple plans beside carefully gathered timber, stone and precious materials. A small tabletop model is an illustrative planning aid. In the distance show an open prepared hill and stacked supplies, not a completed temple or temple walls under construction: the book emphasizes David preparing for Solomon to build. Fine ancient marks may appear on the planning scroll."
+  },
+  "ecclesiastes": {
+    "reference": "Ecclesiastes 1:2–11; 3:1–13",
+    "scene": "A contemplative ancient teacher sits on a rocky rise above a landscape passing through spring blossom, summer harvest, autumn leaves and winter bareness. The four seasons are a poetic visual summary of changing times, not four climates literally visible at once. Plain weathered rock and a few fallen leaves sit beside the teacher. No hourglass, clock, mechanical timepiece or modern object."
+  },
+  "isaiah": {
+    "reference": "Isaiah 6:1–7",
+    "scene": "Isaiah kneels in the smoke-filled visionary temple as a seraph brings a glowing coal held in tongs toward his lips. Show the foreground seraph with exactly six wings: two covering its face, two covering its feet, and two extended in flight. The altar and radiant throne recede behind. A prophetic vision; keep the coal and cleansing gesture clear, with no graphic burn or exposed angel face."
+  },
+  "zephaniah": {
+    "reference": "Zephaniah 1:12–13; 3:12–17",
+    "scene": "A searching figure carries a small ancient clay oil lamp through a dark Jerusalem street while complacent people sit by stored goods. The raised hand naturally supports a shallow terracotta wick lamp with a small flame, not a glass-and-metal lantern. Keep the ancient street, people and searching light readable. The searching figure is representative prophetic imagery, not a claim that God appeared bodily as this man."
+  },
+  "zechariah": {
+    "reference": "Zechariah 4:1–14",
+    "scene": "A golden lampstand stands between exactly two olive trees. Its upper reservoir bowl is clearly visible and feeds exactly seven small burning oil lamps through slender channels. Two gold pipes from the olive branches supply the bowl. Focus on the distinctive bowl, seven lamps and living oil supply; no wax candles, extra lampstand, generic menorah without a reservoir, or unrelated horse riders. A prophetic vision rather than ordinary physical plumbing."
+  }
+}
