@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ChevronRight, ChevronDown, BookOpen, Globe, Headphones, PlayCircle, Radio, Search, ChevronLeft, ArrowLeft, X, Eye, EyeOff, Check, Plus, Loader2, Settings } from 'lucide-react';
+import { ChevronRight, ChevronDown, ChevronUp, BookOpen, Globe, Headphones, PlayCircle, Radio, Search, ChevronLeft, ArrowLeft, X, Eye, EyeOff, Check, Plus, Loader2, Settings } from 'lucide-react';
 import { useSearchParams, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { guidePath, parseReaderRef, readerPath, readerPathFromLegacyParams } from '../utils/readerRoute';
 import { NT_STUDY_GUIDES } from '../data/guides';
@@ -12,8 +12,9 @@ import { MemorySentence } from '../components/guides/MemorySentence';
 import { KeyVerseCard } from '../components/guides/KeyVerseCard';
 import { RecordCards } from '../components/guides/RecordCards';
 import { CommentaryModal, TheologiansModal } from '../components/guides/StudyToolsSheet';
+import { GuideBookPicker } from '../components/guides/GuideBookPicker';
 import { ChainDrill, type ChainAnchor } from '../components/practice/ChainDrill';
-import { GalleryViewMenu, galleryGridClass, useGalleryColumns } from '../utils/galleryView';
+import { GalleryLayoutToggle, SHARED_GALLERY_COLUMNS_KEY, galleryGridClass, useGalleryColumns } from '../utils/galleryView';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { TRANSLATION_OPTIONS } from '../data/bibleMap';
 import { fetchVerseText, formatVerseNumbers, parseVerseRef } from '../utils/verseText';
@@ -43,18 +44,6 @@ const LIBRARY_SECTION_GROUPS: {
   { label: 'Prophecy', testament: 'NT', sections: ['Apocalypse'] },
 ];
 
-const DEFAULT_CHAPTER_SM2 = { interval: 0, repetition: 0, efactor: 2.5, nextDueDate: new Date().toISOString() };
-
-// The same four grades, in the same order, with the same words every other recall
-// surface in the app uses. Scores are 1/3/4/5: anything below 3 is a lapse in
-// evaluateSM2, so "Hard" has to be 3 to mean what the word means.
-const ANCHOR_GRADES: { score: number; label: string; className: string }[] = [
-  { score: 1, label: 'Blank', className: 'bg-red-500/10 text-red-500 hover:bg-red-500/20 border-red-500/20' },
-  { score: 3, label: 'Hard', className: 'bg-orange-500/10 text-orange-500 hover:bg-orange-500/20 border-orange-500/20' },
-  { score: 4, label: 'Good', className: 'bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 border-blue-500/20' },
-  { score: 5, label: 'Easy', className: 'bg-green-500/10 text-green-500 hover:bg-green-500/20 border-green-500/20' },
-];
-
 // The index used to filter on book.name alone, so typing "burning bush" or
 // "beginning" — the exact mnemonic vocabulary this app teaches — turned up
 // nothing here even though the testament browser one level down already matched
@@ -80,7 +69,7 @@ const BROWSER_SLUG_TO_ID: Record<string, string> = {
   'old-testament': BIBLE_BROWSER_OT,
 };
 
-import { BOOK_SHORT, youVersionChapterUrl } from '../data/bibleMap';
+import { BOOK_SHORT } from '../data/bibleMap';
 import { getBookName } from '../utils/localization';
 import { GUIDE_SECTIONS, SECTIONED_CATEGORIES } from '../data/guideSections';
 import { DISTRIBUTION_COLORS, divisionForSection } from '../data/palette';
@@ -88,20 +77,14 @@ import { useApp } from '../context/AppContext';
 import { useMastery, masteryOf, type BookMasteryCounts } from '../utils/mastery';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { chapterProgressKey, blockProgressKey } from '../types/models';
-import type { ChapterProgress } from '../types/models';
-import { evaluateSM2, formatInterval, isDue } from '../utils/sm2';
-import { buildReviewEvent } from '../utils/reviewLog';
+import { isDue } from '../utils/sm2';
 
 
-// Defaults to the plate and the chapter number only — the word and scene (and the
-// "after X · before Y" chain position) wait for a tap, or for the grid's "Reveal
-// all" toggle. The plate used to carry the answer underneath it permanently, which
-// meant fifty (Genesis) or a hundred and fifty (Psalms) free answers on a page that
-// was supposed to be testing recall. A book with no chapter art yet (18 of 66) falls
-// back to the same large-numeral placeholder either way, which still works as a
-// prompt — there's simply no image to blur/reveal for those.
+// Android-parity chapter artwork card: crisp 4:3 plate opens the Bible chapter directly,
+// while the expandable anchor row below reveals/hides the mnemonic word and scene without
+// cluttering chapter cards with Blank / Hard / Good / Easy grading buttons.
 const ChapterAnchorCard = ({
-  anchor, guideId, revealed, onReveal, prevWord, nextWord, graded, onGrade,
+  anchor, guideId, revealed, onReveal, prevWord, nextWord,
 }: {
   anchor: any;
   guideId: string;
@@ -109,17 +92,10 @@ const ChapterAnchorCard = ({
   onReveal: () => void;
   prevWord?: string | null;
   nextWord?: string | null;
-  /** Set once this chapter has been graded *on this pass* — carries the resulting
-   * interval so the collapsed row can say when it comes back. Deliberately not read
-   * from chapterProgress: a book worked through last week should open as a full grid
-   * of prompts again, not as fifty pre-collapsed rows. */
-  graded?: { score: number; interval: number };
-  onGrade: (score: number) => void;
 }) => {
   const [imgSrc, setImgSrc] = useState(`/chapters/${guideId}/ch${anchor.ch}.png`);
   const [imgErr, setImgErr] = useState(false);
   const navigate = useNavigate();
-  const { state } = useApp();
 
   useEffect(() => {
     setImgSrc(`/chapters/${guideId}/ch${anchor.ch}.png`);
@@ -134,151 +110,72 @@ const ChapterAnchorCard = ({
     }
   };
 
-  // Only a real fallback destination for a card that opens in a new tab or gets its
-  // link copied — an ordinary click is handled below and never leaves the app. Null
-  // for topical guides, which are not a book of the Bible and so have nowhere to point.
-  const bibleUrl = youVersionChapterUrl(guideId, anchor.ch, state.settings.bibleVersion || 'LSB');
-
-  const handleRead = (e: React.MouseEvent) => {
-    e.preventDefault();
-    // An unrevealed card's primary tap reveals it, the same "ask first" rule the
-    // reader's own header chip follows — reading the chapter is one tap further,
-    // via the now-visible caption below, rather than the card's whole surface.
-    if (!revealed) {
-      onReveal();
-      return;
-    }
+  const handleOpenChapter = () => {
     const path = readerPath(guideId, anchor.ch);
     if (path) navigate(path);
   };
 
-
-  // Graded on this pass — the card gives up its plate and becomes a one-line receipt.
-  // A fifty-card Genesis page (or a hundred-and-fifty-card Psalms one) is otherwise an
-  // undifferentiated wall that looks identical after an hour's work as it did at the
-  // start; collapsing finished cards is what turns the grid into a work surface that
-  // visibly empties.
-  if (graded) {
-    return (
-      <a
-        id={`chapter-anchor-${anchor.ch}`}
-        href={bibleUrl || undefined}
-        onClick={handleRead}
-        role={bibleUrl ? undefined : 'button'}
-        tabIndex={bibleUrl ? undefined : 0}
-        className="flex items-center justify-between gap-3 bg-card border border-card-border rounded-lg px-3 py-2.5 hover:border-card-border-hover transition-colors"
-      >
-        <span className="flex items-center gap-2.5 min-w-0">
-          <span className="w-6 h-6 rounded-full bg-card-elevated flex items-center justify-center text-[0.625rem] font-bold text-muted tabular-nums flex-shrink-0">
-            {anchor.ch}
-          </span>
-          <span className="font-heading font-semibold uppercase tracking-wide text-[0.6875rem] text-secondary truncate">
-            {anchor.word}
-          </span>
-        </span>
-        <span className="flex items-center gap-2 flex-shrink-0">
-          <span className="text-[0.625rem] text-muted tabular-nums">
-            next in {formatInterval(graded.interval)}
-          </span>
-          <Check className={`w-3.5 h-3.5 ${graded.score < 3 ? 'text-red-400' : 'text-green-500'}`} />
-        </span>
-      </a>
-    );
-  }
-
   return (
     <div
       id={`chapter-anchor-${anchor.ch}`}
-      className="group flex flex-col bg-card border border-card-border rounded-lg overflow-hidden hover:border-card-border-hover transition-colors"
+      className="group flex flex-col bg-card border border-card-border rounded-[20px] overflow-hidden hover:border-card-border-hover transition-colors"
     >
-    <a
-      href={revealed ? (bibleUrl || undefined) : undefined}
-      onClick={handleRead}
-      // Without an href the anchor drops out of the tab order, so put it back — the
-      // click handler is what actually opens the chapter either way.
-      role={bibleUrl ? undefined : 'button'}
-      tabIndex={bibleUrl ? undefined : 0}
-      aria-label={revealed ? undefined : `Chapter ${anchor.ch} — tap to reveal its anchor`}
-      className="flex flex-col"
-    >
-      {/* Plate */}
-      <div className="relative aspect-[4/3] bg-card-elevated overflow-hidden">
+      {/* Crisp 4:3 Chapter Artwork — tapping directly opens the Bible chapter */}
+      <button
+        type="button"
+        onClick={handleOpenChapter}
+        aria-label={`Read chapter ${anchor.ch}`}
+        className="relative aspect-[4/3] w-full bg-card-elevated overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      >
         {!imgErr ? (
           <img
             src={imgSrc}
-            alt={revealed ? anchor.word : `Chapter ${anchor.ch}`}
+            alt={`Chapter ${anchor.ch}`}
             loading="lazy"
             onError={handleImageError}
-            className={`absolute inset-0 w-full h-full object-cover object-top transition-[filter] duration-200 ${revealed ? '' : 'blur-[10px] scale-105'}`}
+            className="absolute inset-0 w-full h-full object-cover object-top"
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
             <span className="text-5xl font-heading font-bold text-muted/25">{anchor.ch}</span>
           </div>
         )}
-        <span className="absolute top-3 left-3 w-8 h-8 rounded-full bg-background/90 border border-card-border flex items-center justify-center font-bold text-sm text-primary">
+        <span className="absolute top-2.5 left-2.5 min-w-[28px] min-h-[28px] px-2 py-0.5 rounded-full bg-background/90 border border-card-border flex items-center justify-center font-bold text-xs text-primary tabular-nums">
           {anchor.ch}
         </span>
-        {!revealed && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/10">
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest text-white bg-black/50 px-2.5 py-1 rounded-full">Tap to reveal</span>
-          </div>
-        )}
-      </div>
+      </button>
 
-      {/* Caption */}
-      <div className="p-5 flex flex-col gap-1.5 min-h-[92px] justify-center">
+      {/* Expandable Anchor Toggle Row */}
+      <button
+        type="button"
+        onClick={onReveal}
+        aria-expanded={revealed}
+        aria-label={revealed ? `Hide anchor for chapter ${anchor.ch}` : `Show anchor for chapter ${anchor.ch}`}
+        className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-card-hover/60 transition-colors"
+      >
+        <span className={`font-heading font-semibold tracking-wide truncate ${revealed ? 'text-sm uppercase text-accent' : 'text-xs font-bold text-accent'}`}>
+          {revealed ? anchor.word : 'Show anchor'}
+        </span>
         {revealed ? (
-          <>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-heading font-semibold uppercase tracking-wide text-xs text-accent">{anchor.word}</span>
-              <span className="text-[0.6875rem] font-semibold text-accent">Read ch. {anchor.ch} →</span>
-            </div>
-            <p className="text-sm text-secondary italic font-serif leading-relaxed">{anchor.scene}</p>
-            {(prevWord || nextWord) && (
-              <p className="text-[0.6875rem] text-muted mt-1 truncate">
-                {prevWord ? <>after <span className="font-semibold">{prevWord}</span></> : null}
-                {prevWord && nextWord ? ' · ' : null}
-                {nextWord ? <>before <span className="font-semibold">{nextWord}</span></> : null}
-              </p>
-            )}
-          </>
+          <ChevronUp className="w-4 h-4 text-accent shrink-0" />
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted italic">What anchors chapter {anchor.ch}?</span>
-            <span className="text-xs font-semibold text-accent">Show anchor</span>
-          </div>
+          <ChevronDown className="w-4 h-4 text-accent shrink-0" />
         )}
-      </div>
-    </a>
+      </button>
 
-    {/* Grading & hide toggle — outside the <a> above so these are never interactive elements nested inside a link. */}
-    {revealed && (
-      <div className="px-3 pb-3 pt-1 flex flex-col gap-2 border-t border-card-border/60">
-        {!graded && (
-          <div className="grid grid-cols-4 gap-1.5">
-            {ANCHOR_GRADES.map(g => (
-              <button
-                key={g.score}
-                type="button"
-                onClick={() => onGrade(g.score)}
-                className={`py-2.5 flex items-center justify-center rounded-md border transition-colors active:scale-95 ${g.className}`}
-                aria-label={`${g.label} — chapter ${anchor.ch}`}
-              >
-                <span className="text-[0.6875rem] font-bold leading-tight">{g.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={onReveal}
-          className="text-[0.6875rem] font-semibold text-muted hover:text-primary transition-colors self-end"
-        >
-          Hide anchor
-        </button>
-      </div>
-    )}
+      {/* Revealed Anchor Scene & Chain Context */}
+      {revealed && (
+        <div className="px-4 pb-4 flex flex-col gap-1.5">
+          <p className="text-sm text-secondary italic font-serif leading-relaxed">{anchor.scene}</p>
+          {(prevWord || nextWord) && (
+            <p className="text-xs text-muted mt-0.5 truncate">
+              {prevWord ? <>After <span className="font-semibold text-secondary">{prevWord}</span></> : null}
+              {prevWord && nextWord ? ' · ' : null}
+              {nextWord ? <>Before <span className="font-semibold text-secondary">{nextWord}</span></> : null}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -447,19 +344,14 @@ export const Guides: React.FC = () => {
   const [revealedAnchors, setRevealedAnchors] = useState<Set<number>>(new Set());
   const [showAllAnchors, setShowAllAnchors] = useState(state.settings.anchorReveal === 'always');
   const [collapsedBlocks, setCollapsedBlocks] = useState<Set<number>>(new Set());
-  // Chapters graded during this visit, mapped to the interval the grade earned, so a
-  // finished card can collapse to a receipt. Visit-scoped rather than read back out of
-  // chapterProgress: returning to a book you worked through last week should present a
-  // full grid of prompts again, not fifty rows of answers.
-  const [gradedAnchors, setGradedAnchors] = useState<Map<number, { score: number; interval: number }>>(new Map());
   // Which block's chain drill is open, if any. blockIndex is the block's position in
   // the book, which is what its BlockProgress record is keyed by.
   const [drillBlock, setDrillBlock] = useState<{ label: string; blockIndex: number; anchors: ChainAnchor[] } | null>(null);
-  const [libraryColumns, setLibraryColumns] = useGalleryColumns('remora_gallery_books', 2);
-  const [anchorColumns, setAnchorColumns] = useGalleryColumns('remora_gallery_anchors', 2);
+  const [galleryColumns, setGalleryColumns] = useGalleryColumns(SHARED_GALLERY_COLUMNS_KEY, 2);
   const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL');
   const [sectionFilter, setSectionFilter] = useState<string>('All');
   const [chooseChapterOpen, setChooseChapterOpen] = useState(false);
+  const [chooseBookOpen, setChooseBookOpen] = useState(false);
   const [blockChapterPicker, setBlockChapterPicker] = useState<{ label: string; start: number; end: number } | null>(null);
   const [chapterThemesOpen, setChapterThemesOpen] = useState(true);
   const [commentaryModalOpen, setCommentaryModalOpen] = useState(false);
@@ -553,8 +445,8 @@ export const Guides: React.FC = () => {
     setRevealedAnchors(new Set());
     setShowAllAnchors(state.settings.anchorReveal === 'always');
     setCollapsedBlocks(new Set());
-    setGradedAnchors(new Map());
     setChooseChapterOpen(false);
+    setChooseBookOpen(false);
     setBlockChapterPicker(null);
     setCommentaryModalOpen(false);
     setTheologiansModalOpen(false);
@@ -564,48 +456,6 @@ export const Guides: React.FC = () => {
   useEffect(() => {
     setShowAllAnchors(state.settings.anchorReveal === 'always');
   }, [state.settings.anchorReveal]);
-
-  // Writes the grid's retrieval to the same ChapterProgress record the anchor drill,
-  // the reader's end-of-chapter card and the shape meter all read from — so working
-  // down a book's grid now moves the same numbers a drill session does, instead of
-  // being the app's largest source of discarded evidence.
-  const handleGradeAnchor = (bookId: string, chapter: number, score: number) => {
-    const key = chapterProgressKey(bookId, chapter);
-    const existing = state.chapterProgress[key];
-    const { newSM2, newStatus } = evaluateSM2(existing?.sm2 || DEFAULT_CHAPTER_SM2, score, 'anchor', state.settings.intervalScale ?? 1);
-    const updated: ChapterProgress = {
-      ...(existing || { readCount: 0, lastReadDate: null }),
-      bookId,
-      chapter,
-      sm2: newSM2,
-      status: newStatus,
-      attempts: (existing?.attempts || 0) + 1,
-      lastScore: score,
-      lastAttemptDate: new Date().toISOString(),
-      readCount: existing?.readCount || 0,
-      lastReadDate: existing?.lastReadDate || null,
-    };
-    dispatch({ type: 'GRADE_CHAPTER_PROGRESS', payload: updated });
-    // The grid is the highest-volume retrieval surface in the app — fifty cold, properly
-    // withheld cued recalls per book, and more anchors graded here in one sitting than a
-    // drill session produces in a week. Leaving it out of the review history would have
-    // biased every retention number toward the small, deliberate sessions and away from
-    // the way anchors are actually learned.
-    dispatch({
-      type: 'RECORD_REVIEW',
-      payload: buildReviewEvent({
-        itemKind: 'anchor', itemId: key, gradeSubmitted: score,
-        before: existing?.sm2, after: newSM2,
-        // The plate is blurred and the word withheld until tapped, and the prompt names
-        // the chapter — the same cold number→word question the session asks.
-        mode: 'reveal', cueLevel: 0, direction: 'n2w',
-      }),
-    });
-    if (state.settings.streakIncludesChapters !== false) {
-      dispatch({ type: 'RECORD_ACTIVITY' });
-    }
-    setGradedAnchors(prev => new Map(prev).set(chapter, { score, interval: newSM2.interval }));
-  };
 
   // Sticky block ribbon — a thin bar under the fixed header naming whichever block
   // (Primeval, Abraham, Jacob, Joseph…) the reader has scrolled into, so position
@@ -1101,12 +951,32 @@ export const Guides: React.FC = () => {
             >
               <ArrowLeft className="w-5 h-5 sm:w-6 sm:h-6 text-secondary" />
             </button>
-            <h2 className={`flex-1 min-w-0 font-bold tracking-tight text-primary font-heading text-center leading-tight line-clamp-2 ${
-              activeGuide.title.length > 18 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-4xl'
-            }`}>
-              {activeGuide.title}
-            </h2>
-            <div className="w-10 shrink-0" aria-hidden="true" />
+            {activeGuide.type === 'book-guide' ? (
+              <button
+                type="button"
+                onClick={() => setChooseBookOpen(true)}
+                aria-label={`Change book, ${getBookName(activeGuide.id, activeGuide.title, state.settings.bibleVersion)}`}
+                className="flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1 px-2 rounded-xl hover:bg-card-hover transition-colors"
+              >
+                <span className={`font-bold tracking-tight text-primary font-heading leading-tight truncate ${
+                  activeGuide.title.length > 18 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+                }`}>
+                  {getBookName(activeGuide.id, activeGuide.title, state.settings.bibleVersion)}
+                </span>
+                <ChevronDown className="w-4 h-4 text-secondary shrink-0" />
+              </button>
+            ) : (
+              <h2 className={`flex-1 min-w-0 font-bold tracking-tight text-primary font-heading text-center leading-tight line-clamp-2 ${
+                activeGuide.title.length > 18 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-4xl'
+              }`}>
+                {activeGuide.title}
+              </h2>
+            )}
+            {activeGuide.type === 'book-guide' ? (
+              <GalleryLayoutToggle columns={galleryColumns} onChange={setGalleryColumns} />
+            ) : (
+              <div className="w-10 shrink-0" aria-hidden="true" />
+            )}
           </div>
         </div>
 
@@ -1532,11 +1402,10 @@ export const Guides: React.FC = () => {
                     </button>
                     {chapterThemesOpen && (
                       <div className="flex items-center gap-3">
-                        <GalleryViewMenu columns={anchorColumns} onChange={setAnchorColumns} />
                         <button
                           type="button"
                           onClick={() => setShowAllAnchors(v => !v)}
-                          className="flex items-center gap-1.5 text-[0.6875rem] font-bold uppercase tracking-wider text-accent hover:text-accent-hover transition-colors relative after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']"
+                          className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent hover:text-accent-hover transition-colors min-h-[36px] px-2"
                         >
                           {showAllAnchors ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           {showAllAnchors ? 'Hide all' : 'Reveal all'}
@@ -1608,7 +1477,7 @@ export const Guides: React.FC = () => {
                         )}
 
                         {!isCollapsed && (
-                          <div className={galleryGridClass(anchorColumns)}>
+                          <div className={galleryGridClass(galleryColumns)}>
                             {anchors.map((anchor: any) => {
                               const ch = Number(anchor.ch);
                               const neighbors = anchorNeighbors.get(ch);
@@ -1626,8 +1495,6 @@ export const Guides: React.FC = () => {
                                   })}
                                   prevWord={neighbors?.prev}
                                   nextWord={neighbors?.next}
-                                  graded={gradedAnchors.get(ch)}
-                                  onGrade={(score) => handleGradeAnchor(activeGuide.id, ch, score)}
                                 />
                               );
                             })}
@@ -1735,7 +1602,7 @@ export const Guides: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setIsIndexModalOpen(true)}
+              onClick={() => setChooseBookOpen(true)}
               className="flex items-center gap-1 text-xs font-bold text-muted uppercase tracking-wider hover:text-primary transition-colors border border-card-border rounded-md px-3 py-1.5 relative after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']"
             >
               All books
@@ -1754,6 +1621,17 @@ export const Guides: React.FC = () => {
             </button>
           </div>
         </div>
+
+        <GuideBookPicker
+          isOpen={chooseBookOpen}
+          selectedBookId={activeGuideId}
+          bibleVersion={state.settings.bibleVersion}
+          onClose={() => setChooseBookOpen(false)}
+          onSelect={(id) => {
+            setChooseBookOpen(false);
+            setActiveGuideId(id);
+          }}
+        />
 
         {/* Shared with the Bible landing page — defined as BibleIndexModal above. */}
         <BibleIndexModal
@@ -1951,15 +1829,20 @@ export const Guides: React.FC = () => {
     <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full pt-2">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-3xl font-heading font-bold text-primary tracking-tight">Bible</h1>
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event('remora:open-settings'))}
-          aria-label="Open settings"
-          title="Settings"
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border border-card-border bg-card text-secondary hover:text-primary hover:border-accent/50 transition-colors"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {activeTab === 'books' && (
+            <GalleryLayoutToggle columns={galleryColumns} onChange={setGalleryColumns} />
+          )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event('remora:open-settings'))}
+            aria-label="Open settings"
+            title="Settings"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border border-card-border bg-card text-secondary hover:text-primary hover:border-accent/50 transition-colors"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <div className="flex bg-card p-1 rounded-xl shadow-sm border border-card-border sm:max-w-[300px]">
@@ -2002,9 +1885,6 @@ export const Guides: React.FC = () => {
             </button>
           )}
         </div>
-        {activeTab === 'books' && (
-          <GalleryViewMenu columns={libraryColumns} onChange={setLibraryColumns} />
-        )}
         {/* A recognition pass through the same grid: art and theme word only, name
             withheld until tapped through to the book itself. */}
         <button
@@ -2120,7 +2000,7 @@ export const Guides: React.FC = () => {
                 <p className="text-xs font-bold uppercase tracking-widest text-muted">
                   {matchedBooks.length} {matchedBooks.length === 1 ? 'book' : 'books'} matched
                 </p>
-                <div className={galleryGridClass(libraryColumns)}>
+                <div className={galleryGridClass(galleryColumns)}>
                   {matchedBooks.map((book) => (
                     <BookCard
                       key={book.id}
@@ -2174,7 +2054,7 @@ export const Guides: React.FC = () => {
                       )}
                     </button>
                     {!isGroupCollapsed && (
-                      <div className={galleryGridClass(libraryColumns)}>
+                      <div className={galleryGridClass(galleryColumns)}>
                         {books.map((book) => (
                           <BookCard
                             key={book.id}

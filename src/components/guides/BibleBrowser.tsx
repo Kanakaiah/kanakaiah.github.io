@@ -3,7 +3,7 @@ import { BookOpen, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getBookName } from '../../utils/localization';
 import { readerPath } from '../../utils/readerRoute';
-import { GalleryViewMenu, galleryGridClass, useGalleryColumns } from '../../utils/galleryView';
+import { GalleryLayoutToggle, SHARED_GALLERY_COLUMNS_KEY, galleryGridClass, useGalleryColumns } from '../../utils/galleryView';
 import { useApp } from '../../context/AppContext';
 import { NT_BOOKS, NT_SECTIONS, type NTBook } from '../../data/ntBooks';
 import { OT_BOOKS, OT_SECTIONS, type OTBook } from '../../data/otBooks';
@@ -150,7 +150,7 @@ export const BibleBrowser: React.FC<BibleBrowserProps> = ({ onOpenGuide, initial
   const testament: 'OT' | 'NT' = initialTestament ?? 'NT';
   const [view] = useState<View>('book-grid');
   const [searchQuery, setSearchQuery] = useState('');
-  const [columns, setColumns] = useGalleryColumns('remora_gallery_books', 2);
+  const [columns, setColumns] = useGalleryColumns(SHARED_GALLERY_COLUMNS_KEY, 2);
 
   const handleSelectBook = (book: Book) => {
     onOpenGuide(book.id);
@@ -180,7 +180,7 @@ export const BibleBrowser: React.FC<BibleBrowserProps> = ({ onOpenGuide, initial
           <p className="text-secondary text-sm">
             {testament === 'NT' ? '27 books' : '39 books'} — tap any to explore
           </p>
-          <GalleryViewMenu columns={columns} onChange={setColumns} />
+          <GalleryLayoutToggle columns={columns} onChange={setColumns} />
         </div>
 
         {/* Search Bar */}
