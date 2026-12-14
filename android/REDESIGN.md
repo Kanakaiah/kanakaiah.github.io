@@ -309,18 +309,20 @@ Run from this directory:
 Use an explicit device serial for installation and execution:
 
 ```powershell
+$uiAppId = (Get-Content app/build/outputs/apk/debug/output-metadata.json -Raw | ConvertFrom-Json).applicationId
+if (-not $uiAppId.EndsWith('.uitest')) { throw 'Build the isolated UI test app first.' }
 adb -s DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s DEVICE_SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s DEVICE_SERIAL shell am instrument -w -e class com.example.telugubible.AppBaselineTest com.example.telugubible.uitest.test/androidx.test.runner.AndroidJUnitRunner
-adb -s DEVICE_SERIAL pull /sdcard/Android/data/com.example.telugubible.uitest/files/baseline app/build/reports/baseline
+adb -s DEVICE_SERIAL shell am instrument -w -e class io.github.kanakaiah.remora.AppBaselineTest "${uiAppId}.test/androidx.test.runner.AndroidJUnitRunner"
+adb -s DEVICE_SERIAL pull "/sdcard/Android/data/$uiAppId/files/baseline" app/build/reports/baseline
 ```
 
-For the navigation/theme foundation regression suite, select both
-`com.example.telugubible.AppBaselineTest,com.example.telugubible.ThemeScopeTest,com.example.telugubible.TodayDesignTest,com.example.telugubible.ReaderDesignTest`
+For the navigation/theme foundation regression suite, use
+`io.github.kanakaiah.remora.AppBaselineTest,io.github.kanakaiah.remora.ThemeScopeTest,io.github.kanakaiah.remora.TodayDesignTest,io.github.kanakaiah.remora.ReaderDesignTest`
 as the instrumentation `class` argument. This adds Lookup → Settings → Lookup
 → Today navigation and verifies nested theme isolation and theme recomposition.
 
-The UI suite requires the `com.example.telugubible.uitest` install. It does not
+The UI suite requires the isolated `.uitest` install. It does not
 clear databases or seed personal progress. Screenshots belong under ignored
 build output, not in the bundled application assets. Full accessibility and
 upgrade migration remain separate acceptance checks. Run PracticeFlowTest and
@@ -329,8 +331,8 @@ StudyPracticeDesignTest adds the anchor/theme interaction and large-text fixture
 AppBaselineTest also checks both drills through real application navigation.
 
 To verify chapter persistence, run the suite above (it ends the real-reader test
-at Genesis 2), force-stop only com.example.telugubible.uitest, then run
-com.example.telugubible.ReaderResumeTest in a separate instrumentation invocation.
+at Genesis 2), run `adb -s DEVICE_SERIAL shell am force-stop $uiAppId`, then run
+`io.github.kanakaiah.remora.ReaderResumeTest` in a separate instrumentation invocation.
 This is separate from the Activity recreation test and does not clear user data.
 
 ## Immerse sentence reading — November 3, 2026

@@ -5,10 +5,12 @@ plugins {
 }
 
 android {
-    namespace = "com.example.telugubible"
+    namespace = "io.github.kanakaiah.remora"
     compileSdk = 36
     defaultConfig {
+        // Existing installs and their home-screen shortcuts use these identifiers.
         applicationId = "com.example.telugubible"
+        manifestPlaceholders["installedLauncher"] = "$applicationId.MainActivity"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
