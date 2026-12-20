@@ -96,35 +96,38 @@ const ART_2CORINTHIANS_CACHE = 'remora-2corinthians-art-v1';
 const ART_1CORINTHIANS_CACHE = 'remora-1corinthians-art-v1';
 const ART_ACTS_CACHE = 'remora-acts-art-v1';
 
-// Only the entry point is pre-cached. Hashed bundles are picked up on first visit by
-// the fetch handler below — listing them here would mean editing this file on every
-// build, which is exactly the kind of thing that silently rots.
-const SHELL_PRECACHE = ['./', './index.html', './manifest.json', './icon.png', './favicon.svg'];
+const SHELL_EXTRAS = ['./manifest.json', './icon.png', './favicon.svg'];
 
 const CONTENT_HOSTS = ['bolls.life', 'bible-api.com'];
 
-// index.html and the hashed bundle it points at must be cached together or not at all.
-//
-// Caching the page alone is not enough and fails in a way that looks like the app is
-// simply broken: a rebuild changes the bundle's content hash, the next install writes
-// the *new* index.html into the cache, and offline the page then asks for a script
-// that was never fetched — a white screen with no error. So the installer reads the
-// markup it just cached and pulls in every asset it references.
+// Publish a new offline entry only after its hashed JS and CSS are available.
+// An interrupted deploy must leave the previous working entry and its assets intact.
+async function rememberShell(response) {
+  if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html')) return;
+  const html = await response.clone().text();
+  const refs = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(m => m[1]))];
+  if (!refs.some(ref => ref.endsWith('.js'))) return;
+  const cache = await caches.open(SHELL_CACHE);
+  const present = await Promise.all(refs.map(ref => cache.match(ref, MATCH_OPTS)));
+  const missing = refs.filter((_, i) => !present[i]);
+  if (missing.length) {
+    await cache.addAll(missing);
+  } else {
+    const previous = await cache.match('./index.html', MATCH_OPTS);
+    if (previous && await previous.text() === html) return;
+  }
+  await cache.put('./index.html', response.clone());
+  await cache.put('./', response);
+}
+
 async function precacheShell() {
   const cache = await caches.open(SHELL_CACHE);
-  // Individually, so one 404 can't reject the whole install and leave the app with no
-  // service worker at all.
-  await Promise.allSettled(SHELL_PRECACHE.map(url => cache.add(url)));
-
-  try {
-    const html = await cache.match('./index.html').then(r => r && r.text());
-    if (!html) return;
-    const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(m => m[1]);
-    await Promise.allSettled(refs.map(url => cache.add(url)));
-  } catch {
-    // A shell without its assets is still better than no offline support at all;
-    // the navigation handler falls back to the network when it can reach it.
-  }
+  // cache.add can reuse a still-fresh HTTP copy of the previous release. The old
+  // bundle cannot render a new hash route such as #/saved after an offline restart.
+  await Promise.allSettled([
+    fetch('./', { cache: 'reload' }).then(rememberShell),
+    ...SHELL_EXTRAS.map(url => cache.add(new Request(url, { cache: 'reload' }))),
+  ]);
 }
 
 self.addEventListener('install', event => {
@@ -602,8 +605,14 @@ self.addEventListener('fetch', event => {
   // shell so a cold offline launch still boots. The app is a hash router, so any
   // in-app route resolves from index.html once it is running.
   if (request.mode === 'navigate') {
+    const network = fetch(request, { cache: 'no-cache' });
+    if (url.origin === self.location.origin && (url.pathname === '/' || url.pathname === '/index.html')) {
+      // Hashed bundles may change without a worker update. Refresh on navigation
+      // too, keeping the online response independent of storage or download errors.
+      event.waitUntil(network.then(response => rememberShell(response.clone())).catch(() => {}));
+    }
     event.respondWith(
-      fetch(request).catch(async () => {
+      network.catch(async () => {
         const cache = await caches.open(SHELL_CACHE);
         return (await cache.match('./index.html', MATCH_OPTS))
             || (await cache.match('./', MATCH_OPTS))
