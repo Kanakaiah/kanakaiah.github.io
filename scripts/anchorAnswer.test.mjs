@@ -100,11 +100,8 @@ t('naming another anchor chapter names the confusion',
   judgeChapter('29', 21, GENESIS).confusedWith?.word === 'STONE');
 
 // ── A plate question is only asked where a plate exists ─────────────────────────
-// Seventeen books have no chapter art, and Numbers is covered only to chapter 13. There
-// the card fell back to showing the chapter number — which is the number-to-word question
-// — while the history went on recording 'p2w'. The direction field exists to tell a
-// chapter known cold from one recognised off its picture; for a quarter of the canon it
-// was recording the opposite of what happened.
+// A missing plate must still fall back to a text question, even though every
+// canonical book now has chapter artwork.
 t('with art, a mature anchor rotates through the plate question',
   directionFor(4, true) === 'p2w');
 t('without art, it never claims one', directionFor(4, false) === 'n2w');
@@ -120,17 +117,17 @@ t('art is assumed unless stated', directionFor(4) === directionFor(4, true));
 t('Genesis 1 has a plate', hasChapterArt('genesis', 1));
 t('Genesis 50 has a plate', hasChapterArt('genesis', 50));
 t('Numbers 13 has a plate', hasChapterArt('numbers', 13));
-t('Numbers 14 does not — coverage stops mid-book', !hasChapterArt('numbers', 14));
-t('Job has none at all', !hasChapterArt('job', 1));
+t('Numbers includes the second half of the book', hasChapterArt('numbers', 14) && hasChapterArt('numbers', 36));
+t('Job has artwork throughout', hasChapterArt('job', 1) && hasChapterArt('job', 42));
 t('a chapter below one is never claimed', !hasChapterArt('genesis', 0));
 
 // ── The plate question is never claimed without a plate ──────────────────────────
 // Fixed in the session first; the standalone drill was missed, and it is the surface
 // where the reader picks the plate direction deliberately.
 t('a book with no art never yields the plate direction',
-  [0,1,2,3,4,5,6,7].every(r => directionFor(r, hasChapterArt('job', 1)) !== 'p2w'));
+  [0,1,2,3,4,5,6,7].every(r => directionFor(r, hasChapterArt('unknown-book', 1)) !== 'p2w'));
 t('Numbers past its art coverage never yields it either',
-  [3,4,5,6].every(r => directionFor(r, hasChapterArt('numbers', 20)) !== 'p2w'));
+  [3,4,5,6].every(r => directionFor(r, hasChapterArt('numbers', 37)) !== 'p2w'));
 t('Numbers within coverage still does',
   [4,6].some(r => directionFor(r, hasChapterArt('numbers', 5)) === 'p2w'));
 

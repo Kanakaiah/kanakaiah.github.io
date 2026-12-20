@@ -208,11 +208,11 @@ Classical realistic oil painting, biblical historical illustration, 4:3 landscap
 
 ### Genesis 21 — WELL
 
-**Visual cue:** old mother laughing with baby + woman and boy leaving
+**Visual cue:** Hagar gives teenage Ishmael a drink from a filled waterskin beside the well
 
 ```text
 Use case: historical-scene; asset: Genesis chapter 21 illustration for a Bible study app. Existing in-app memory keyword: WELL; keep the keyword outside the image.
-Scene: Hagar discovers a well in the wilderness and fills a skin to give her distressed son Ishmael water. The well and water are the dominant cues for the app keyword WELL. A small separate vignette can show Sarah and Abraham rejoicing over Isaac; do not depict the well at the moment Hagar first departs.
+Scene: Genesis 21:14–19 in the wilderness of Beersheba. Only Hagar and her teenage son Ishmael beside a low, circular stone well. In a medium side view Hagar kneels upright at left, her face in profile just above and behind her hand. She looks into her son’s face with quiet relief. The burgundy shawl falls down her back, leaving her near arm clearly visible in a short, loose linen sleeve. Her right upper arm slopes naturally down to a visibly bent elbow near her ribs. Her forearm rises diagonally from the elbow to a relaxed, cupped hand at her upper chest, just below her chin. Her palm holds the base of a small, supple leather waterskin. Ishmael sits upright at right and steadies the narrow spout at his lips, drinking as the waterskin tips slightly down toward him. Show distinct wrists and gently curved fingers. The water in the well is still. Two figures against dry hills and sunlit scrub, without a separate family scene.
 Classical realistic oil painting, biblical historical illustration, 4:3 landscape composition, warm atmospheric glow, chiaroscuro and rich earth tones; style consistent with the supplied prompts and other chapter illustrations. Strong central action, chapter-specific objects, readable at phone size. No text, letters, numbers, titles, captions, inscriptions, signage, watermarks or signatures. Chapter numbers and keywords are provided separately by the app, never printed in the artwork. No anthropomorphic depiction of God. Avoid anachronistic modern objects.
 ```
 
@@ -478,11 +478,11 @@ Classical realistic oil painting, biblical historical illustration, 4:3 landscap
 
 ### Genesis 48 — CROSSED
 
-**Visual cue:** crossed hands on two boys + father objecting
+**Visual cue:** Jacob crosses his arms to bless Manasseh and Ephraim as Joseph watches
 
 ```text
 Use case: historical-scene; asset: Genesis chapter 48 illustration for a Bible study app. Existing in-app memory keyword: CROSSED; keep the keyword outside the image.
-Scene: Aged Jacob crosses his arms to place his right hand on the younger Ephraim and left hand on Manasseh. Joseph reaches toward his father’s right hand to correct him. The crossed arms and two boys are the unmistakable focal point.
+Scene: Genesis 48:13–16. Show the instant Jacob blesses Joseph’s sons, before Joseph tries to move his hand. Aged, white-bearded Jacob sits facing the viewer. His two forearms form one clear X between his chest and the two kneeling young men in the foreground. From Jacob’s anatomical RIGHT shoulder on the viewer’s LEFT, trace a continuous arm diagonally to his RIGHT palm resting on younger Ephraim’s bowed head at the viewer’s RIGHT. His LEFT arm runs from the viewer’s RIGHT over to older Manasseh at the viewer’s LEFT. Manasseh has broader shoulders and a short dark beard, while Ephraim is more slender and clean-shaven. Both are young adults. The two open palms rest gently on separate crowns of hair. Joseph in Egyptian dress watches the unexpected crossing from the side with both hands lowered, entirely clear of the blessing. Show four people only. Make the two forearms distinct and each wrist anatomically natural.
 Classical realistic oil painting, biblical historical illustration, 4:3 landscape composition, warm atmospheric glow, chiaroscuro and rich earth tones; style consistent with the supplied prompts and other chapter illustrations. Strong central action, chapter-specific objects, readable at phone size. No text, letters, numbers, titles, captions, inscriptions, signage, watermarks or signatures. Chapter numbers and keywords are provided separately by the app, never printed in the artwork. No anthropomorphic depiction of God. Avoid anachronistic modern objects.
 ```
 

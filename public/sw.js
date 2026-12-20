@@ -171,13 +171,62 @@ function isAsset(url) {
 // URL is what we actually want here: these files are content-hashed.
 const MATCH_OPTS = { ignoreVary: true };
 
+// Version only replaced plates. Keep the old entry available offline until
+// the approved image has been fetched, without evicting the rest of the book.
+const ART_REVISIONS = new Map([
+  ['/chapters/1samuel/ch20', '47b41dd2'],
+  ['/chapters/2chronicles/ch35', 'ed92363e'],
+  ['/chapters/revelation/ch4', '776ea9e3'],
+  ['/chapters/revelation/ch12', 'bebc1eb6'],
+  ['/chapters/revelation/ch13', '53c10e9f'],
+  ['/chapters/genesis/ch21', '6374c8a4'],
+  ['/chapters/genesis/ch48', 'ce3190b3'],
+  ['/chapters/isaiah/ch41', '46eae2a1'],
+  ['/chapters/joshua/ch4', '1005049a'],
+  ['/chapters/daniel/ch5', '5b5fe5d3'],
+  ['/chapters/proverbs/ch27', '1931c93d'],
+  ['/chapters/ezekiel/ch27', 'ef31e6b5'],
+  ['/chapters/matthew/ch12', '5e62a2c4'],
+  ['/chapters/mark/ch3', 'b452649c'],
+  ['/chapters/mark/ch4', '72495c23'],
+  ['/chapters/mark/ch6', 'ced8e2c8'],
+  ['/chapters/mark/ch9', '7f7fc4e7'],
+  ['/chapters/mark/ch12', '00ce1d2b'],
+  ['/chapters/mark/ch14', 'ab0b7b92'],
+  ['/chapters/mark/ch15', '50e74309'],
+  ['/chapters/matthew/ch1', '9704d1e8'],
+  ['/chapters/matthew/ch10', '60a41060'],
+  ['/chapters/mark/ch11', '2e37a08b'],
+  ['/chapters/luke/ch3', '14fbaed6'],
+  // Keep these covers in their existing shell cache for offline fallback.
+  ['/books/galatians', '8abf2d84'],
+  ['/books/philippians', 'bdee0bd8'],
+  ['/books/1timothy', '8e9b6fff'],
+  ['/books/james', '265b443c'],
+  ['/books/3john', 'a0219961'],
+  ['/books/leviticus', 'ea32c62a'],
+  ['/books/hosea', 'eca89ed6'],
+  ['/books/1corinthians', '3a4fd1e9'],
+]);
+
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request, MATCH_OPTS);
+  const url = new URL(request.url);
+  const revision = ART_REVISIONS.get(url.pathname.replace(/\.(png|jpg)$/, ''));
+  if (revision) url.searchParams.set('art-rev', revision);
+  const key = revision ? url.href : request;
+  const cached = await cache.match(key, MATCH_OPTS);
   if (cached) return cached;
   try {
     const response = await fetch(request, { cache: 'no-cache' });
-    if (response && response.ok) cache.put(request, response.clone());
+    if (revision) {
+      if (!response.ok) return (await cache.match(request, MATCH_OPTS)) || response;
+      await cache.put(key, response.clone())
+        .then(() => cache.delete(request, MATCH_OPTS))
+        .catch(() => {}); // A full cache must not prevent displaying the new image.
+    } else if (response && response.ok) {
+      cache.put(request, response.clone());
+    }
     return response;
   } catch (err) {
     const byUrl = await cache.match(request.url, MATCH_OPTS);

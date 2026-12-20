@@ -39,15 +39,16 @@ A dramatic, cinematic biblical illustration representing the Book of Genesis. Sy
 A dramatic, cinematic biblical illustration representing the Book of Exodus. Symbolizes 'BURNING BUSH' and 'REDEMPTION' — The God Who Descends to Set His People Free. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
 ```
 
-#### 3. Leviticus — ALTAR
-- **Theme Word:** ALTAR (Visual Anchor)
-- **Key Word:** HOLY (Theological Heartbeat)
+#### 3. Leviticus — ATONEMENT
+- **Theme Word:** ATONEMENT (Visual Anchor)
+- **Key Word:** HOLINESS (Theological Heartbeat)
 - **Subtitle:** Come Near — But Only Through Blood and Fire
 - **Chapters:** 27 chapters
 - **Filename:** `leviticus.png`
+- **Passages:** Leviticus 16:4, 20–23
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Leviticus. Symbolizes 'ALTAR' and 'HOLY' — Come Near — But Only Through Blood and Fire. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Leviticus book cover for Remora. Visual theme: ATONEMENT; key idea: HOLINESS. Passage references: Leviticus 16:4, 20–23. Scene: On the Day of Atonement, Aaron bends over the single live goat at the entrance of the Tent of Meeting. He solemnly confesses the people’s sins with BOTH hands resting gently on the crown of its head. The gray-bearded priest wears only unadorned ivory linen, with a long tunic, simple sash and wrapped linen turban. The calm adult goat raises its head toward him, two ears and two small horns curving away from the point of contact. The two hands on its head are the center of attention. The tent’s woven crimson and blue entrance curtain and upright posts stand at the left. A small bronze altar with dying coals and a thin curl of smoke recedes behind him. A single appointed guide waits a few steps away to the right, with a rough path into the empty wilderness beyond. The guide has not yet taken the goat. One moment in time. No breastplate, jewelry, gold headband, colored priestly robes, second animal, sacrifice in progress, gore, lettering or inset. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 4. Numbers — SERPENT
@@ -327,15 +328,16 @@ A dramatic, cinematic biblical illustration representing the Book of Daniel. Sym
 
 ### ── MINOR PROPHETS ──
 
-#### 28. Hosea — RING
-- **Theme Word:** RING (Visual Anchor)
-- **Key Word:** FAITHFUL (Theological Heartbeat)
+#### 28. Hosea — SLAVE MARKET
+- **Theme Word:** SLAVE MARKET (Visual Anchor)
+- **Key Word:** UNFAILING LOVE (Theological Heartbeat)
 - **Subtitle:** The God Who Pursues the Wife Who Keeps Running
 - **Chapters:** 14 chapters
 - **Filename:** `hosea.png`
+- **Passages:** Hosea 3:1–3
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Hosea. Symbolizes 'RING' and 'FAITHFUL' — The God Who Pursues the Wife Who Keeps Running. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Hosea book cover for Remora. Visual theme: SLAVE MARKET; key idea: UNFAILING LOVE. Passage references: Hosea 3:1–3. Scene: Hosea and his wife meet one another’s eyes at the same height in a quiet corner of an ancient Israelite market. The market is an imagined setting for the payment described in the passage. The husband and wife stand together, fully clothed in modest worn linen, his earth-toned mantle and her faded madder-red shawl catching the light. Hosea offers an open hand at waist height and his wife responds with a thoughtful expression of hope. There is quiet recognition between them. In the lower foreground a merchant’s low wooden counter holds a small two-pan beam balance with a few irregular silver pieces in one pan and a stone weight in the other. An open sack and a wooden measure filled with golden barley stand beside it. The weighed silver and measured barley make the price visible. A woven awning, distant market stalls, old stone gate and muted hills establish the setting. No shackles, chains, auction block, captive poses, humiliation, guards, modern coins, theatrical crowd, labels or inset. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 29. Joel — LOCUST
@@ -547,9 +549,10 @@ A dramatic, cinematic biblical illustration representing the Book of Romans. Sym
 - **Subtitle:** One Body Walking in the Greatest Gift of Love
 - **Chapters:** 16 chapters
 - **Filename:** `1corinthians.png`
+- **Passages:** 1 Corinthians 10:16–17, 12:22–27 and 13:4–7
 
-```
-A dramatic, cinematic biblical illustration representing the Book of 1 Corinthians. Symbolizes 'CHALICE' and 'UNITY' — One Cup for a Church That Keeps Dividing. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: 1 Corinthians book cover for Remora. Visual theme: BODY; key idea: LOVE. Passage references: 1 Corinthians 10:16–17, 12:22–27 and 13:4–7. Scene: A diverse assembly of believers in a first-century Corinthian courtyard shares a single round loaf around a low wooden table. In the right foreground a curly-haired worshipper in a blue mantle sits in a sturdy, supportive wooden armchair with a woven back and a cushion. A simple wooden walking crutch leans against its outside arm. He takes the lead, smiling as he offers the one large golden loaf to his neighbor, a woman in a rust-red robe to the left. The loaf is clearly held in his two hands, with her open hands close by, about to receive it. Other members of the house church, young and old, look toward each other with warmth and attention. Keep the seated man fully part of the circle and at eye level with his neighbor. A clay cup, small oil lamp and warm sunlight are enough to set the table. Frame the assembly with a stone arch, grape leaves and the hillside beyond. One loaf for one body, love shown in a simple shared action. No modern materials or furniture, overlapping pile of hands, extra loaves, hovering light, raised bread, large central leader, halos, inscription or collage. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 47. 2 Corinthians — TREASURE
@@ -569,9 +572,10 @@ A dramatic, cinematic biblical illustration representing the Book of 2 Corinthia
 - **Subtitle:** Set Free in Christ to Bear the Spirit’s Fruit
 - **Chapters:** 6 chapters
 - **Filename:** `galatians.png`
+- **Passages:** Galatians 5:1, 13, 22–25
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Galatians. Symbolizes 'BROKEN CHAIN' and 'FREEDOM' — The Gospel That Breaks Every Chain. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Galatians book cover for Remora. Visual theme: FRUIT; key idea: FREEDOM. Passage references: Galatians 5:1, 13, 22–25. Scene: A single heavy cluster of ripe, purple grapes still attached to a living vine hangs in the sun just left of center. The ripe fruit and sculpted green leaves are the immediate subject, with strong silhouettes and translucent colors where the morning light reaches them. Directly beneath the fruit, two rough halves of a broken, weathered wooden ox yoke lie on a rocky ledge, with a visible central break and curved wooden bows. The broken yoke recalls freedom from slavery. Beyond the ledge a small white bird soars into the sunlit valley, an echo of the existing cover. Use the vine as a visual metaphor for the fruit of the Spirit. Quiet hillside dawn in a single location. Keep fruit, yoke and light visually distinct at thumbnail size. No people, cage, still-life platter, text, labels, collage or insets. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 49. Ephesians — ARMOR
@@ -593,9 +597,10 @@ A dramatic, cinematic biblical illustration representing the Book of Ephesians. 
 - **Subtitle:** Unshakable Joy Even While in Chains
 - **Chapters:** 4 chapters
 - **Filename:** `philippians.png`
+- **Passages:** Philippians 1:3–7, 12–14 and 4:4
 
-```
-A dramatic, cinematic biblical illustration representing the Book of Philippians. Symbolizes 'LAUREL' and 'JOY' — Press On — The Prize Is Worth Everything. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: Philippians book cover for Remora. Visual theme: CHAINS; key idea: JOY. Passage references: Philippians 1:3–7, 12–14 and 4:4. Scene: An intimate, imagined portrait of the apostle Paul composing an encouraging letter while still in chains. A mature man with a high brow, short graying hair, salt-and-pepper beard, plain cream tunic and deep blue mantle sits at a humble wood table in a Roman place of custody. His warmly lit face, gentle smile and steady gaze toward a listening guard convey genuine joy amid hardship. His right hand pauses with a slim reed pen above an unrolled papyrus. His left hand rests on the sheet. The closed iron cuff on his left wrist and its one continuous heavy chain are prominent in the foreground. A Roman guard listens quietly in soft focus at the right, behind Paul. A narrow high window sends warm light over his face, hands and chain. Intact masonry and a still atmosphere. A representative scene inspired by the letter. No second prisoner, broken chains, earthquake, falling stones, escape, commotion, modern pen, legible text, halo or inset. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 51. Colossians — FIRSTBORN
@@ -633,15 +638,16 @@ A dramatic, cinematic biblical illustration representing the Book of 2 Thessalon
 
 ### ── PASTORALS ──
 
-#### 54. 1 Timothy — HOUSE OF GOD
-- **Theme Word:** HOUSE OF GOD (Visual Anchor)
-- **Key Word:** ELDER (Theological Heartbeat)
-- **Subtitle:** Ordering the House of God and Appointing Elders
+#### 54. 1 Timothy — PILLAR
+- **Theme Word:** PILLAR (Visual Anchor)
+- **Key Word:** ORDER (Theological Heartbeat)
+- **Subtitle:** Building God's House on Sound Doctrine
 - **Chapters:** 6 chapters
 - **Filename:** `1timothy.png`
+- **Passages:** 1 Timothy 3:15 and 4:12–14
 
-```
-A dramatic, cinematic biblical illustration representing the Book of 1 Timothy. Symbolizes 'PILLAR' and 'ORDER' — Building God's House on Sound Doctrine. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: 1 Timothy book cover for Remora. Visual theme: PILLAR; key idea: ORDER. Passage references: 1 Timothy 3:15 and 4:12–14. Scene: A single substantial shaft of sunlit pale limestone visibly supports a thick timber roof beam in a modest first-century courtyard house. Show its simple capital at the top and its square plinth near the floor. This pillar is the strongest silhouette, just right of center, radiant against warm shadow. Beside its base a gray-bearded elder gently lays his hands on young adult Timothy’s bowed head. Their two silhouettes and the blessing are clear against the dark interior. A small gathering of believers sits close by around the pillar and listens in quiet attention. A clay oil lamp and bread on a low table at right ground the setting. The column links Paul’s image of the church as a pillar of truth with the remembered blessing. No distant temple, colonnade, royal hall, large crowd, modern church fittings or lettering. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 55. 2 Timothy — CROWN
@@ -696,9 +702,10 @@ A dramatic, cinematic biblical illustration representing the Book of Hebrews. Sy
 - **Subtitle:** Faith Proven by Deeds and a Guarded Tongue
 - **Chapters:** 5 chapters
 - **Filename:** `james.png`
+- **Passages:** James 3:5–10
 
-```
-A dramatic, cinematic biblical illustration representing the Book of James. Symbolizes 'MIRROR' and 'DOERS' — Look Carefully — Then Act on What You See. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: James book cover for Remora. Visual theme: TONGUE; key idea: DEEDS. Passage references: James 3:5–10. Scene: A visual parable about the harm a few words can cause. On the left of a first-century hillside terrace a dark-haired man in a rust mantle leans in to whisper to a companion. His parted lips in side profile, a hand gently cupped beside his own cheek, and the other man’s troubled expression as he listens make the act of speech unmistakable. The companion looks out toward us in three-quarter view. Beyond their shoulders a line of orange fire runs through a wooded hillside on the right under a smoky indigo sky. A few isolated flecks of firelight in the air above the trees stand out against blue distance. A warm rim of light connects the two faces to the burning woods in the same continuous landscape. Focus on one warning from James about the tongue. No flames coming out of mouths, exaggerated anatomy, harsh caricature, ship, wheel, detached hand, floating symbols, collage, inset or lettering. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 #### 60. 1 Peter — LIVING STONES
@@ -753,9 +760,10 @@ A dramatic, cinematic biblical illustration representing the Book of 2 John. Sym
 - **Subtitle:** Opening the Door to Fellow Workers in Truth
 - **Chapters:** 1 chapters
 - **Filename:** `3john.png`
+- **Passages:** 3 John 1:1, 5–8
 
-```
-A dramatic, cinematic biblical illustration representing the Book of 3 John. Symbolizes 'TABLE' and 'WALK' — Set a Table — Walk in the Truth. Photorealistic oil painting style, 4:3 composition, warm atmospheric lighting, chiaroscuro, rich earth tones. No text, letters, words, captions, signage, inscriptions, watermarks or signatures anywhere in the image.
+```text
+Use case: illustration-story. Asset: 3 John book cover for Remora. Visual theme: DOOR OPEN; key idea: HOSPITALITY. Passage references: 3 John 1:1, 5–8. Scene: A representative scene of Gaius welcoming traveling believers into his home at dusk. Seen from outside, a broad, fully open wooden door in a thick stone wall frames a glowing room and a table set with bread, a clay pitcher and a small oil lamp. On the left a middle-aged host in a cream tunic and blue sash stands smiling beside the opening, turned sideways to leave the passage clear. He carries a guest’s small travel bag at his hip and gestures into the room with his other hand, palm up. On the right a dusty bearded traveler in a faded red mantle steps over the threshold with a walking staff. His companion waits just behind him on the path. The host and first traveler meet each other’s eyes. Use the wide bright doorway as the dominant shape. No foot washing, basin, figure lurking in a window, raised stop gesture, lettering or collage. Warm atmospheric classical biblical oil painting, rich earth tones, natural materials, coherent lighting and realistic anatomy. Full-bleed horizontal 4:3 composition, readable focal subject at phone size, no outer frame or empty padding. No baked-in book title, theme word, chapter number, caption, watermark or signature. Fine ancient inscription texture is allowed on required scrolls or tablets; no invented readable modern lettering. Book labels are supplied outside the image by the app.
 ```
 
 ### ── LAST STAND ──
