@@ -64,6 +64,30 @@ s = appReducer(s, { type: 'RECORD_REVIEW', payload: ev() });
 t('the pair leaves both a schedule and a record',
   s.verses[0].attempts === 1 && s.reviewLog.length === 1);
 
+// Collection changes must never reset a passage or its history.
+const saved = { ...base(), topics: [{ id: 'a', name: 'Faith' }, { id: 'b', name: 'Hope' }],
+  reviewLog: [ev()], verses: [
+    { ...verse, topicIds: ['a'], attempts: 8 },
+    { ...verse, id: 'v2', ref: 'John 3:17', topicIds: ['a', 'b'] },
+    { ...verse, id: 'v3', ref: 'John 3:18', topicIds: ['a'] },
+  ] };
+s = appReducer(saved, { type: 'DELETE_TOPIC', payload: 'a' });
+t('removing a collection keeps exclusive passages and progress',
+  s.topics.length === 1 && s.verses.length === 3 && !s.verses[0].topicIds.length &&
+  s.verses[0].attempts === 8 && s.verses[0].sm2 === verse.sm2 && s.reviewLog === saved.reviewLog);
+t('removing a collection preserves other links', s.verses[1].topicIds.join() === 'b');
+s = appReducer(saved, { type: 'DELETE_TOPIC', payload: 'a', deletePassageIds: ['v1', 'v2'] });
+t('permanent removal only deletes confirmed exclusive passages',
+  s.verses.map(v => v.id).join() === 'v2,v3' && s.verses[0].topicIds.join() === 'b');
+s = appReducer(saved, { type: 'HYDRATE_VERSES', payload: [
+  { ...verse, topicIds: ['b'] }, { ...verse, ref: 'John 3:19', id: 'v4', topicIds: ['a'] },
+  { ...verse, ref: 'john 3:19', id: 'v5', topicIds: ['b'] },
+] });
+t('saving a preset links existing passages without replacing progress',
+  s.verses[0].attempts === 8 && s.verses[0].topicIds.join() === 'a,b');
+t('repeated references in one batch link each collection once',
+  s.verses.length === 4 && s.verses[3].topicIds.join() === 'a,b');
+
 // ── A chain pass still records evidence, never a grade ──────────────────────────
 s = appReducer(base(), { type: 'RECORD_CHAIN_PASS', payload: {
   bookId: 'genesis', results: [{ chapter: 1, revealed: false }, { chapter: 2, revealed: true }] } });

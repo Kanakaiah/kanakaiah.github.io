@@ -1,5 +1,11 @@
 import { useEffect, useRef } from 'react';
 
+const overlays: HTMLElement[] = [];
+
+export function isTopTrap(root: HTMLElement | null) {
+  return root !== null && overlays.at(-1) === root;
+}
+
 const FOCUSABLE = [
   'a[href]', 'button:not([disabled])', 'input:not([disabled])',
   'select:not([disabled])', 'textarea:not([disabled])',
@@ -29,6 +35,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
     const root = ref.current;
     if (!root) return;
 
+    overlays.push(root);
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
     // Move focus in. The container itself is the fallback, so a dialog whose only
@@ -41,7 +48,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || !isTopTrap(root)) return;
       // Queried per keystroke, not once: these dialogs swap their controls as they go
       // (reveal replaces a button with four grades), so a list captured on open would
       // be wrong almost immediately.
@@ -65,6 +72,8 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      const index = overlays.lastIndexOf(root);
+      if (index !== -1) overlays.splice(index, 1);
       // By the time this runs the overlay is usually already detached, which drops
       // focus to <body> — so "is focus still inside the dialog?" is the wrong question
       // and answers false exactly when restoring matters most. Restore whenever focus

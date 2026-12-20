@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useReducer, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useLayoutEffect, useRef } from 'react';
+import { scriptureStyle } from '../components/guides/scriptureStyle';
 import type { AppState, Verse } from '../types/models';
 import { appReducer, initialState, type AppAction } from './appReducer';
 import { TRANSLATION_OPTIONS } from '../data/bibleMap';
@@ -93,7 +94,7 @@ function loadInitialState(): AppState {
         const finalSettings = { ...initialState.settings, ...(parsed.settings || {}) };
         if (finalSettings.bibleVersion) {
           const valid = TRANSLATION_OPTIONS.find(opt => opt.value.toLowerCase() === finalSettings.bibleVersion?.toLowerCase());
-          if (valid) finalSettings.bibleVersion = valid.value as any;
+          if (valid) finalSettings.bibleVersion = valid.value;
         }
 
         return {
@@ -142,24 +143,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // sure the last write still lands if the tab is closed or backgrounded mid-burst.
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestState = useRef(state);
-  latestState.current = state;
+  useLayoutEffect(() => {
+    latestState.current = state;
+  }, [state]);
 
   useEffect(() => {
     // Apply theme immediately — a visual change shouldn't wait on the debounce.
     document.documentElement.setAttribute('data-theme', state.theme);
-    document.documentElement.style.fontSize = '';
 
     // Keep mobile PWA status bar color synced with the active palette
-    const themeMetaColors: Record<string, string> = {
-      black: '#0c0a08',
-      dark: '#1a1613',
-      sepia: '#f6ecd6',
-      white: '#faf9f7',
-    };
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', themeMetaColors[state.theme] || '#0c0a08');
-    }
+    const root = document.documentElement;
+    const style = scriptureStyle(state.settings);
+    root.style.setProperty('--scripture-font', String(style.fontFamily));
+    root.style.setProperty('--scripture-size', String(style.fontSize));
+    root.style.setProperty('--scripture-leading', String(style.lineHeight));
+    const color = getComputedStyle(root).getPropertyValue('--bg-color').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
 
     if (saveTimeout.current) clearTimeout(saveTimeout.current);
     saveTimeout.current = setTimeout(() => {

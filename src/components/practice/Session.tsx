@@ -19,10 +19,10 @@ const DEFAULT_SM2 = { interval: 0, repetition: 0, efactor: 2.5, nextDueDate: new
 export const SESSION_CAP = 20;
 
 const GRADES: { score: number; label: string; className: string }[] = [
-  { score: 1, label: 'Blank', className: 'bg-red-500/10 text-red-500 hover:bg-red-500/20 border-red-500/20' },
-  { score: 3, label: 'Hard', className: 'bg-orange-500/10 text-orange-500 hover:bg-orange-500/20 border-orange-500/20' },
-  { score: 4, label: 'Good', className: 'bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 border-blue-500/20' },
-  { score: 5, label: 'Easy', className: 'bg-green-500/10 text-green-500 hover:bg-green-500/20 border-green-500/20' },
+  { score: 1, label: 'Again', className: 'bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-red-500/20 border-red-500/20' },
+  { score: 3, label: 'Hard', className: 'bg-[var(--warning-soft)] text-[var(--warning)] hover:bg-orange-500/20 border-orange-500/20' },
+  { score: 4, label: 'Good', className: 'bg-[var(--info-soft)] text-[var(--info)] hover:bg-blue-500/20 border-blue-500/20' },
+  { score: 5, label: 'Easy', className: 'bg-[var(--success-soft)] text-[var(--success)] hover:bg-green-500/20 border-green-500/20' },
 ];
 
 /** Segment colours, one per kind, so the progress bar says what today is made of. */
@@ -45,7 +45,7 @@ export interface VerseAttempt {
   elapsedMs: number;
 }
 
-const GRADE_LABEL: Record<number, string> = { 1: 'Blank', 3: 'Hard', 4: 'Good', 5: 'Easy' };
+const GRADE_LABEL: Record<number, string> = { 1: 'Again', 3: 'Hard', 4: 'Good', 5: 'Easy' };
 
 /**
  * How overdue an item is, in whole days.
@@ -66,7 +66,7 @@ const LateBadge: React.FC<{ dueAt?: string }> = ({ dueAt }) => {
   // A day or two late is ordinary life, not a fact worth reporting.
   if (late < 3) return null;
   return (
-    <span className="text-[0.625rem] font-bold uppercase tracking-widest text-orange-400">
+    <span className="text-xs font-bold uppercase tracking-widest text-[var(--warning)]">
       {late} days late
     </span>
   );
@@ -395,7 +395,7 @@ export const Session: React.FC<{
             session says so rather than letting progress through a book simply stop
             without explanation. */}
         {plan.newHeldBack > 0 && (
-          <p className="text-center text-[0.6875rem] text-muted px-4">
+          <p className="text-center text-xs text-muted px-4">
             Reviews filled today — new chapters resume as the backlog clears.
           </p>
         )}
@@ -403,7 +403,7 @@ export const Session: React.FC<{
         <div className="mt-auto flex flex-col gap-2">
           <button
             onClick={onExit}
-            className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             Back to Today
           </button>
@@ -412,7 +412,7 @@ export const Session: React.FC<{
           {plan.heldBack > 0 && (
             <button
               onClick={startAnother}
-              className="w-full py-3 rounded-md border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors"
+              className="w-full py-3 rounded-2xl border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors"
             >
               Keep going — {plan.heldBack} more due
             </button>
@@ -425,7 +425,7 @@ export const Session: React.FC<{
           {plan.heldBackAll > SESSION_CAP * 3 && (
             <button
               onClick={() => { dispatch({ type: 'POSTPONE_BACKLOG', payload: { days: 14 } }); onExit(); }}
-              className="w-full py-2.5 text-[0.6875rem] text-muted hover:text-primary transition-colors"
+              className="w-full py-2.5 text-xs text-muted hover:text-primary transition-colors"
             >
               Too much — spread the {plan.heldBackAll} overdue across the next two weeks
             </button>
@@ -438,24 +438,23 @@ export const Session: React.FC<{
   // ── Empty ─────────────────────────────────────────────────────────────────────
   if (!item) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center px-6 gap-4">
+      <div className="flex flex-col items-center justify-center min-h-full text-center px-6 gap-4">
         <h2 className="text-xl font-bold text-primary">Nothing due</h2>
         <p className="text-secondary max-w-sm">
-          Everything you're learning is scheduled ahead. Coming back tomorrow is worth more
-          than pushing on today — but the workshop is here if you want it.
+          Nothing is due in this mixed session. You can still practice any saved passage.
         </p>
         <div className="flex flex-col gap-2 w-full max-w-xs pt-1">
           {onFreePractice && (
             <button
               onClick={onFreePractice}
-              className="w-full py-3 rounded-md border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors"
+              className="w-full py-3 rounded-2xl border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors"
             >
-              Practise a verse anyway
+              Practice choices
             </button>
           )}
           <button
             onClick={onExit}
-            className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             Back to Today
           </button>
@@ -465,13 +464,14 @@ export const Session: React.FC<{
   }
 
   return (
-    <div className="flex flex-col h-full w-full max-w-md mx-auto px-5 pt-6 pb-6 gap-4">
+    <div className="flex flex-col min-h-full w-full max-w-[680px] mx-auto px-5 py-4 gap-4">
       {/* Progress: how many, of what kind, how many left. */}
-      <div className="flex items-center gap-3">
-        <button onClick={onExit} className="p-1 -ml-1 rounded-full hover:bg-card-hover transition-colors" aria-label="Leave session">
+      <div className="practice-top">
+        <button onClick={onExit} className="p-1 -ml-1 rounded-full hover:bg-card-hover transition-colors" aria-label="Leave mixed practice">
           <ArrowLeft className="w-5 h-5 text-secondary" />
         </button>
-        <div className="flex gap-[3px] flex-1">
+        <h1 className="font-semibold text-lg text-primary">Mixed practice</h1>
+        <div className="flex gap-[3px] w-full order-last">
           {plan.items.map((i, n) => (
             <span
               key={i.id}
@@ -481,8 +481,8 @@ export const Session: React.FC<{
             />
           ))}
         </div>
-        <span className="text-[0.6875rem] font-bold text-muted tabular-nums">
-          {index + 1}/{plan.items.length}
+        <span className="counter text-xs font-bold text-muted tabular-nums">
+          {index + 1} of {plan.items.length}
         </span>
       </div>
 
@@ -542,7 +542,7 @@ export const Session: React.FC<{
         />
       )}
 
-      <div className="flex items-center justify-between text-[0.6875rem] text-muted pt-1">
+      <div className="flex items-center justify-between text-xs text-muted pt-1">
         <span>{plan.items.length - index - 1} left</span>
         <button onClick={advance} className="flex items-center gap-1 hover:text-primary transition-colors">
           Skip <ArrowRight className="w-3 h-3" />
@@ -555,7 +555,7 @@ export const Session: React.FC<{
 const Row: React.FC<{ label: string; value: string; tone?: 'good' | 'bad' }> = ({ label, value, tone }) => (
   <div className="flex items-baseline justify-between py-2.5 text-sm">
     <span className="text-muted">{label}</span>
-    <span className={`font-bold tabular-nums ${tone === 'good' ? 'text-green-500' : tone === 'bad' ? 'text-red-400' : 'text-primary'}`}>
+    <span className={`font-bold tabular-nums ${tone === 'good' ? 'text-[var(--success)]' : tone === 'bad' ? 'text-[var(--danger)]' : 'text-primary'}`}>
       {value}
     </span>
   </div>
@@ -575,7 +575,7 @@ const Row: React.FC<{ label: string; value: string; tone?: 'good' | 'bad' }> = (
  * longer bias it.
  */
 const GradeStrip: React.FC<{ onGrade: (score: number) => void; suggested?: number }> = ({ onGrade, suggested }) => (
-  <div className="grid grid-cols-4 gap-2">
+  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
     {GRADES.map(g => (
       <button
         key={g.score}
@@ -583,7 +583,7 @@ const GradeStrip: React.FC<{ onGrade: (score: number) => void; suggested?: numbe
         // The suggestion is a ring around one button, never a pre-submitted answer: the
         // reader may know they were guessing, or that a "wrong" word was a synonym the
         // diff cannot forgive.
-        className={`py-3 flex items-center justify-center rounded-md border transition-colors active:scale-95 ${g.className} ${
+        className={`py-3 flex items-center justify-center rounded-2xl border transition-colors active:scale-95 ${g.className} ${
           suggested === g.score ? 'ring-2 ring-accent ring-offset-2 ring-offset-background' : ''
         }`}
       >
@@ -621,10 +621,10 @@ const Plate: React.FC<{ bookId: string; chapter: number; className?: string }> =
  */
 const IntroduceCard: React.FC<{ item: Extract<SessionItem, { kind: 'introduce' }>; onDone: () => void }> = ({ item, onDone }) => (
   <div className="flex-1 flex flex-col gap-4">
-    <span className="text-[0.625rem] font-bold uppercase tracking-[0.2em] text-gold">New chapter</span>
+    <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold">New chapter</span>
     <Plate bookId={item.bookId} chapter={item.chapter} className="aspect-[16/10] w-full" />
     <div>
-      <p className="text-[0.6875rem] font-bold uppercase tracking-widest text-muted">
+      <p className="text-xs font-bold uppercase tracking-widest text-muted">
         {item.bookName} {item.chapter}
       </p>
       <p className="text-2xl font-heading font-bold text-accent mt-1">{item.word}</p>
@@ -652,11 +652,11 @@ const IntroduceCard: React.FC<{ item: Extract<SessionItem, { kind: 'introduce' }
     <div className="mt-auto flex flex-col gap-1.5">
       <button
         onClick={onDone}
-        className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+        className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
       >
         I've got it — test me
       </button>
-      <p className="text-center text-[0.625rem] text-muted">First recall comes straight after, cold</p>
+      <p className="text-center text-xs text-muted">First recall comes straight after, cold</p>
     </div>
   </div>
 );
@@ -773,13 +773,13 @@ const VerseCardPrompt: React.FC<{
     <div className="flex-1 flex flex-col gap-4 min-h-0">
       <div className="flex items-baseline justify-between gap-3">
         <span className="flex items-baseline gap-2">
-          <span className="text-[0.625rem] font-bold uppercase tracking-[0.2em] text-accent">
+          <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
             Verse · {item.verse.translation}
           </span>
           <LateBadge dueAt={item.dueAt} />
         </span>
         {chunks.length > 1 && (
-          <span className="text-[0.6875rem] text-muted tabular-nums">
+          <span className="text-xs text-muted tabular-nums">
             {span === chunks.length
               ? `Whole passage · ${score.total} words`
               : `Parts 1–${span} of ${chunks.length} · ${score.total} words`}
@@ -794,7 +794,7 @@ const VerseCardPrompt: React.FC<{
           from the version they learned reads exactly like a memory failure when it is
           nothing of the sort. */}
       {offline && (
-        <p className="text-[0.6875rem] text-muted -mt-2">
+        <p className="text-xs text-muted -mt-2">
           Showing the saved {item.verse.translation} text — you're offline.
         </p>
       )}
@@ -803,7 +803,7 @@ const VerseCardPrompt: React.FC<{
       {/* Nothing precedes part one, so there is no join to prompt with. The cue returns
           if a later starting point is ever introduced. */}
 
-      <div className="flex-1 flex flex-col justify-center gap-4 min-h-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col justify-center gap-4 min-h-fit">
         {!checked ? (
           <>
             <CueText text={text} level={level} />
@@ -812,7 +812,7 @@ const VerseCardPrompt: React.FC<{
               onChange={e => setInput(e.target.value)}
               placeholder="Type it from memory…"
               aria-label={`Type ${item.verse.ref}${chunks.length > 1 ? `, parts 1 to ${span} of ${chunks.length}` : ''}, from memory`}
-              className="w-full min-h-[120px] p-4 rounded-md bg-card border border-card-border focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors text-primary placeholder:text-muted/60 resize-none text-base"
+              className="w-full min-h-[120px] p-4 rounded-2xl bg-card border border-card-border focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors text-primary placeholder:text-muted/60 resize-none text-base"
             />
           </>
         ) : (
@@ -825,7 +825,7 @@ const VerseCardPrompt: React.FC<{
             <p className="text-lg font-serif leading-relaxed whitespace-pre-wrap">
               {score.words.map((w, i) => (
                 <React.Fragment key={i}>
-                  <span className={w.ok ? 'text-primary' : 'text-red-500 underline decoration-red-500/50 underline-offset-4'}>
+                  <span className={w.ok ? 'text-primary' : 'text-[var(--danger)] underline decoration-red-500/50 underline-offset-4'}>
                     {w.word}
                   </span>{' '}
                 </React.Fragment>
@@ -839,7 +839,7 @@ const VerseCardPrompt: React.FC<{
         <div className="flex flex-col gap-1.5">
           <button
             onClick={commit}
-            className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             {/* A verse never once recalled is not a test, and asking for one guarantees a
                 blank — which teaches nothing and costs the reader something. The first pass
@@ -850,7 +850,7 @@ const VerseCardPrompt: React.FC<{
           </button>
           {/* Nothing to give up on while the answer is in front of you. */}
           {!isEncoding && (
-            <button onClick={giveUp} className="text-[0.6875rem] text-muted hover:text-primary transition-colors py-1">
+            <button onClick={giveUp} className="text-xs text-muted hover:text-primary transition-colors py-1">
               I can't get it
             </button>
           )}
@@ -871,25 +871,25 @@ const VerseCardPrompt: React.FC<{
         // looking at it" move this card exists to remove. It records the blank it was.
         <button
           onClick={() => submit(1)}
-          className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+          className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
         >
           Got it — try again tomorrow
         </button>
       ) : !isLastPart ? (
         <button
           onClick={nextPart}
-          className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+          className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
         >
           Again, with the next part
         </button>
       ) : (
         <div className="flex flex-col gap-2">
           {chunks.length > 1 && (
-            <p className="text-center text-[0.6875rem] text-muted tabular-nums">
+            <p className="text-center text-xs text-muted tabular-nums">
               Whole passage: {widest.matched} of {widest.total} words
             </p>
           )}
-          <p className="text-center text-[0.6875rem] text-muted">
+          <p className="text-center text-xs text-muted">
             Suggested: <span className="font-bold text-accent">{GRADE_LABEL[suggestedScore(overall)]}</span> — change it if that's not right
           </p>
           <GradeStrip onGrade={submit} suggested={suggestedScore(overall)} />
@@ -958,7 +958,7 @@ const AnchorCardPrompt: React.FC<{
     <div className="flex-1 flex flex-col gap-4 min-h-0">
       <div className="flex items-baseline justify-between gap-3">
         <span className="flex items-baseline gap-2">
-          <span className="text-[0.625rem] font-bold uppercase tracking-[0.2em] text-gold">
+          <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
             Anchor · {item.bookName}
           </span>
           {/* Why this one came round early. The nomination has been computed since chain
@@ -976,7 +976,7 @@ const AnchorCardPrompt: React.FC<{
         <LateBadge dueAt={item.dueAt} />
       </div>
 
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center min-h-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center min-h-fit">
         {/* The cue, whichever way round the scheduler asked. */}
         {item.direction === 'w2n' ? (
           <span className="text-3xl font-heading font-bold text-accent">{item.word}</span>
@@ -1004,7 +1004,7 @@ const AnchorCardPrompt: React.FC<{
             autoCorrect="off"
             autoCapitalize="characters"
             spellCheck={false}
-            className="w-full max-w-xs text-center text-xl py-3 px-4 rounded-md bg-card border border-card-border focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors text-primary placeholder:text-muted/60"
+            className="w-full max-w-xs text-center text-xl py-3 px-4 rounded-2xl bg-card border border-card-border focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors text-primary placeholder:text-muted/60"
           />
         ) : (
           <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
@@ -1018,16 +1018,16 @@ const AnchorCardPrompt: React.FC<{
             <span className="text-sm text-muted italic">{item.scene}</span>
 
             {judged.verdict === 'correct' && (
-              <span className="text-xs font-bold text-green-500">Correct</span>
+              <span className="text-xs font-bold text-[var(--success)]">Correct</span>
             )}
             {judged.verdict === 'near' && (
-              <span className="text-xs text-orange-400">Close — it's {item.word}.</span>
+              <span className="text-xs text-[var(--warning)]">Close — it's {item.word}.</span>
             )}
             {/* Naming the confusion is the useful half of a wrong answer: Genesis holds
                 WELL(21)/WELLS(26) and STONE(29)/STICKS(30), and mixing those up is the
                 dominant way anchors fail. */}
             {judged.verdict === 'wrong' && judged.confusedWith && (
-              <span className="text-xs text-red-400">
+              <span className="text-xs text-[var(--danger)]">
                 You wrote {judged.confusedWith.word} — that's chapter {judged.confusedWith.chapter}
               </span>
             )}
@@ -1039,11 +1039,11 @@ const AnchorCardPrompt: React.FC<{
         <div className="flex flex-col gap-1.5">
           <button
             onClick={() => answer()}
-            className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             Answer
           </button>
-          <button onClick={() => answer('')} className="text-[0.6875rem] text-muted hover:text-primary transition-colors py-1">
+          <button onClick={() => answer('')} className="text-xs text-muted hover:text-primary transition-colors py-1">
             Skip this one
           </button>
         </div>
@@ -1051,7 +1051,7 @@ const AnchorCardPrompt: React.FC<{
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => submit(judged.score)}
-            className="py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             Continue
           </button>
@@ -1059,7 +1059,7 @@ const AnchorCardPrompt: React.FC<{
             onClick={() => submit(5)}
             disabled={judged.verdict !== 'correct'}
             title={judged.verdict !== 'correct' ? 'Only for an answer that was right' : undefined}
-            className="py-3 rounded-md border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors disabled:opacity-25 disabled:pointer-events-none"
+            className="py-3 rounded-2xl border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors disabled:opacity-25 disabled:pointer-events-none"
           >
             That was easy
           </button>
@@ -1114,9 +1114,9 @@ const ThemeCardPrompt: React.FC<{
 
   return (
     <div className="flex-1 flex flex-col gap-4 min-h-0">
-      <span className="text-[0.625rem] font-bold uppercase tracking-[0.2em] text-emerald-500">Theme</span>
+      <span className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--success)]">Theme</span>
 
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center min-h-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center min-h-fit">
         <h2 className="text-3xl font-heading font-bold text-primary leading-tight">{item.bookName}</h2>
         <p className="text-xs text-muted italic">What is this book's theme?</p>
 
@@ -1132,15 +1132,15 @@ const ThemeCardPrompt: React.FC<{
             autoCorrect="off"
             autoCapitalize="characters"
             spellCheck={false}
-            className="w-full max-w-xs text-center text-xl py-3 px-4 rounded-md bg-card border border-card-border focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors text-primary placeholder:text-muted/60"
+            className="w-full max-w-xs text-center text-xl py-3 px-4 rounded-2xl bg-card border border-card-border focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors text-primary placeholder:text-muted/60"
           />
         ) : (
           <div className="flex flex-col items-center gap-2" role="status" aria-live="polite">
             <span className="text-2xl font-heading font-bold text-accent tracking-wide">{item.themeWord}</span>
-            <span className="text-[0.6875rem] font-bold uppercase tracking-widest text-gold">{item.keyWord}</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-gold">{item.keyWord}</span>
             <p className="text-sm text-secondary italic font-serif leading-relaxed max-w-xs">{item.subtitle}</p>
-            {judged.verdict === 'correct' && <span className="text-xs font-bold text-green-500">Correct</span>}
-            {judged.verdict === 'near' && <span className="text-xs text-orange-400">Close — it's {item.themeWord}.</span>}
+            {judged.verdict === 'correct' && <span className="text-xs font-bold text-[var(--success)]">Correct</span>}
+            {judged.verdict === 'near' && <span className="text-xs text-[var(--warning)]">Close — it's {item.themeWord}.</span>}
           </div>
         )}
       </div>
@@ -1149,11 +1149,11 @@ const ThemeCardPrompt: React.FC<{
         <div className="flex flex-col gap-1.5">
           <button
             onClick={() => answer()}
-            className="w-full py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="w-full py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             Answer
           </button>
-          <button onClick={() => answer('')} className="text-[0.6875rem] text-muted hover:text-primary transition-colors py-1">
+          <button onClick={() => answer('')} className="text-xs text-muted hover:text-primary transition-colors py-1">
             Skip this one
           </button>
         </div>
@@ -1161,7 +1161,7 @@ const ThemeCardPrompt: React.FC<{
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => submit(judged.score)}
-            className="py-3 rounded-md bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
+            className="py-3 rounded-2xl bg-accent text-on-accent font-bold text-sm hover:bg-accent-hover transition-colors active:scale-95"
           >
             Continue
           </button>
@@ -1169,7 +1169,7 @@ const ThemeCardPrompt: React.FC<{
             onClick={() => submit(5)}
             disabled={judged.verdict !== 'correct'}
             title={judged.verdict !== 'correct' ? 'Only for an answer that was right' : undefined}
-            className="py-3 rounded-md border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors disabled:opacity-25 disabled:pointer-events-none"
+            className="py-3 rounded-2xl border border-card-border text-secondary font-bold text-sm hover:text-primary transition-colors disabled:opacity-25 disabled:pointer-events-none"
           >
             That was easy
           </button>

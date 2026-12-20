@@ -1,0 +1,99 @@
+/* Match the Android review's available-height layout. The shell owns scrolling,
+   so large text makes the page taller without moving a control off-screen. */
+.practice-screen {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.practice-screen > :first-child { flex: 1 0 auto; }
+.practice-screen :where(button:not([role="switch"])), .immerse-reader :where(button:not([role="switch"])) {
+  min-height: 48px;
+  min-width: 48px;
+}
+.practice-screen :where(button.bg-accent.w-full,button.bg-accent.flex-1) { border-radius: 100px; }
+.practice-screen :where(.font-serif:not(h1,h2,h3), .scripture-text) {
+  font-size: var(--practice-scripture-size);
+  font-family: var(--practice-scripture-font);
+  line-height: var(--practice-scripture-height);
+}
+.practice-screen progress::-webkit-progress-bar { background: var(--primary-container); }
+.practice-screen progress::-webkit-progress-value { background: var(--accent); border-radius: 8px; }
+.practice-screen progress::-moz-progress-bar { background: var(--accent); border-radius: 8px; }
+.immerse-reader { overflow-wrap: anywhere; }
+.immerse-reader[data-theme="white"] { color-scheme: light; }
+.immerse-reader[data-theme="black"] { color-scheme: dark; }
+
+@media (max-height: 500px) {
+  .immerse-reader .immerse-quick { display: none; }
+}
+@media (max-width: 380px) {
+  .immerse-reader .listen-label { display: none; }
+}
+
+/* Keep the order control beside the passage arrows on narrow phones. */
+@media (max-width: 475px) {
+  .practice-actions .order-label { display: none; }
+  .practice-actions button[aria-haspopup] { justify-content: center; }
+}
+
+.practice-screen > section, .practice-screen > div:not(.immerse-reader) {
+  padding-inline: clamp(16px, 5vw, 24px);
+}
+.practice-screen .practice-heading, .practice-screen .practice-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.practice-heading button, .practice-top button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.practice-top h1 { flex: 1 0 min-content; }
+.practice-top .counter { white-space: nowrap; margin-inline-start: auto; }
+.practice-screen .practice-actions button { padding-block: 6px; }
+.practice-actions button[aria-label="Previous passage"], .practice-actions button[aria-label="Next passage"] {
+  padding-inline: 8px;
+}
+.practice-screen .practice-panel { padding: clamp(16px, 5vw, 24px); }
+.practice-screen .practice-choice { gap: 12px; }
+.practice-screen .practice-choice > span:first-child { padding: 12px; }
+.practice-screen .practice-choice > span:nth-child(2) { font-size: min(1rem, 7.5vw); }
+.immerse-reader { container: immerse / inline-size; }
+.immerse-reader > header, .immerse-reader > footer {
+  padding: 6px 8px;
+  gap: 4px;
+  min-height: 60px;
+}
+.immerse-reader > header > div:first-of-type { padding-inline: 0; }
+.immerse-reader > header > div:last-child { gap: 0; }
+.immerse-reader > header button, .immerse-reader > footer button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+.immerse-reader > header button svg, .immerse-reader > footer button svg { width: 21px; height: 21px; }
+.immerse-reader > section { padding: 16px clamp(16px, 5vw, 24px); }
+.immerse-reader > footer button.listen-toggle { width: auto; padding-inline: 12px; }
+.immerse-reader > footer button.listen-toggle svg { flex-shrink: 0; }
+@container immerse (max-width: 18rem) {
+  .immerse-reader > header { display: grid; grid-template-columns: 48px 1fr 96px; }
+  .immerse-reader > header > div:last-child { grid-column: 3; }
+  .immerse-reader > header > div:first-of-type { grid-column: 1 / -1; grid-row: 2; }
+  .immerse-reader > header p { font-size: .875rem; line-height: 1.2; }
+  .immerse-reader > header p:last-child { font-size: .75rem; }
+  .immerse-reader .immerse-quick { padding-inline: 8px; }
+  .immerse-reader .immerse-quick button { justify-content: center; padding: 4px; }
+  .immerse-reader .immerse-quick .quick-label, .immerse-reader .listen-label { display: none; }
+  .immerse-reader .appearance-panel { padding: 16px; }
+  .immerse-reader .appearance-actions { margin-inline: -16px; bottom: -16px; padding: 8px 16px; }
+}
+@media (max-height: 500px) {
+  .immerse-reader > header, .immerse-reader > footer { padding-block: 2px; min-height: 52px; }
+  .immerse-reader > header p { font-size: min(1rem, 22px); line-height: 1.15; }
+  .immerse-reader > header p:last-child { font-size: min(.875rem, 18px); }
+}

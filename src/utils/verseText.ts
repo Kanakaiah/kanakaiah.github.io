@@ -1,5 +1,7 @@
+import corrections from '../../android/app/src/main/assets/bsb_lookup_corrections.json';
 import { BOLLS_BIBLE_MAP } from '../data/bibleMap';
 import { fromVerseIndex } from './verseConnections';
+import { LOCALIZED_BOOK_NAMES } from './localization';
 import { memoryVerseText } from './studyText';
 
 // Shared "quote a verse in the reader's version" helpers, used anywhere the app shows
@@ -122,6 +124,12 @@ const BOOK_ALIASES: Record<string, string> = {
 };
 
 const normalizeBookName = (name: string) => {
+  if (/\P{ASCII}/u.test(name)) {
+    for (const names of Object.values(LOCALIZED_BOOK_NAMES)) {
+      const book = Object.entries(names).find(([, title]) => title === name.trim());
+      if (book) return book[0];
+    }
+  }
   const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
   return BOOK_ALIASES[key] || key;
 };
@@ -196,6 +204,39 @@ const localBookCache = new Map<string, Promise<Record<string, BollsVerse[]>>>();
 // Chapter-level cache for all translations
 const chapterCache = new Map<string, Promise<BollsVerse[]>>();
 
+const bsbCorrections: Record<string, string> = corrections;
+
+export function localBook(vUpper: string, bollsId: number) {
+  const folder = vUpper === 'TELIRV' ? 'telugu_irv' : vUpper === 'TBSI' ? 'tamil_bsi' : 'bsb';
+  const bookKey = `${folder}:${bollsId}`;
+  let bookPromise = localBookCache.get(bookKey);
+  if (!bookPromise) {
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    bookPromise = fetch(`${base}/bible/${folder}/${bollsId}.json`, { signal: controller.signal }).then(async res => {
+      if (!res.ok) throw new Error('Failed to fetch local Bible book.');
+      const data: Record<string, BollsVerse[]> = await res.json();
+      // Share Android's verified BSB footnote corrections with Reader, Lookup,
+      // key verses, Save and practice imports. Never change existing saved text.
+      if (vUpper === 'BSB') {
+        for (const [chapter, verses] of Object.entries(data)) {
+          for (const verse of verses) {
+            verse.text = bsbCorrections[`${bollsId}:${chapter}:${verse.verse}`] ?? verse.text;
+            if (bollsId === 19 && chapter === '14' && verse.verse === 1) {
+              verse.text = verse.text.replace('The foolsays', 'The fool says');
+            }
+          }
+        }
+      }
+      return data;
+    }).finally(() => clearTimeout(timeout));
+    bookPromise.catch(() => localBookCache.delete(bookKey));
+    localBookCache.set(bookKey, bookPromise);
+  }
+  return bookPromise;
+}
+
 function fetchChapter(version: string, bollsId: number, chapter: number): Promise<BollsVerse[]> {
   const cacheKey = `${version}:${bollsId}:${chapter}`;
   const cached = chapterCache.get(cacheKey);
@@ -205,18 +246,7 @@ function fetchChapter(version: string, bollsId: number, chapter: number): Promis
 
   if (version.toUpperCase() === 'TELIRV' || version.toUpperCase() === 'TBSI' || version.toUpperCase() === 'BSB') {
     const vUpper = version.toUpperCase();
-    const folder = vUpper === 'TELIRV' ? 'telugu_irv' : vUpper === 'TBSI' ? 'tamil_bsi' : 'bsb';
-    const bookKey = `${folder}:${bollsId}`;
-    let bookPromise = localBookCache.get(bookKey);
-    if (!bookPromise) {
-      const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
-      bookPromise = fetch(`${base}/bible/${folder}/${bollsId}.json`).then(res => {
-        if (!res.ok) throw new Error('Failed to fetch local Bible book.');
-        return res.json();
-      });
-      bookPromise.catch(() => localBookCache.delete(bookKey));
-      localBookCache.set(bookKey, bookPromise);
-    }
+    const bookPromise = localBook(vUpper, bollsId);
     pending = bookPromise.then(bookData => {
       const verses = bookData[String(chapter)];
       if (!verses) throw new Error('Missing chapter in local Bible file.');
@@ -266,67 +296,66 @@ export interface BibleSearchHit {
   text: string;
 }
 
-/** Searches Bolls full-text index (falling back to BSB/WEB index for offline Telugu/Tamil scripts before translating each hit). */
-export async function searchBibleByKeyword(version: string, query: string, limit = 30): Promise<BibleSearchHit[]> {
-  const cleanQuery = query.trim();
-  if (!cleanQuery) return [];
-  const vUpper = version.toUpperCase();
-  const isLocalOnly = vUpper === 'TELIRV' || vUpper === 'TBSI';
-  let indexVersion = isLocalOnly ? 'WEB' : vUpper;
-
-  let res = await fetch(`https://bolls.life/search/${indexVersion}/?search=${encodeURIComponent(cleanQuery)}`);
-  if (!res.ok && indexVersion !== 'WEB') {
-    indexVersion = 'WEB';
-    res = await fetch(`https://bolls.life/search/WEB/?search=${encodeURIComponent(cleanQuery)}`);
-  }
-  if (!res.ok) throw new Error('Keyword search is currently unavailable.');
-  const rows: Array<{ book: number; chapter: number; verse: number; text: string }> = await res.json();
-  const sliced = rows.slice(0, limit);
-
-  if (indexVersion === vUpper) {
-    return sliced.map(r => ({
-      bollsId: r.book,
-      chapter: r.chapter,
-      verse: r.verse,
-      text: toPlainText(r.text, r.book, r.verse, version),
-    }));
-  }
-
-  return Promise.all(
-    sliced.map(async (r) => {
-      try {
-        const text = await fetchVerseText(version, {
-          bookId: '',
-          bollsId: r.book,
-          chapter: r.chapter,
-          verses: [r.verse],
-        });
-        return { bollsId: r.book, chapter: r.chapter, verse: r.verse, text };
-      } catch {
-        return {
-          bollsId: r.book,
-          chapter: r.chapter,
-          verse: r.verse,
-          text: toPlainText(r.text, r.book, r.verse, indexVersion),
-        };
+/** Keep matches and wording in the selected edition. A different edition's index
+ * can return a completely different set of verses, especially for Telugu and Tamil. */
+export async function searchBibleByKeyword(
+  version: string, query: string, limit = 30, signal?: AbortSignal
+): Promise<BibleSearchHit[]> {
+  const cleanQuery = query.trim().normalize().toLowerCase().replace(/\s+/g, ' ');
+  if (!cleanQuery || limit < 1) return [];
+  const edition = version.toUpperCase();
+  if (['BSB', 'TELIRV', 'TBSI'].includes(edition)) {
+    const hits: BibleSearchHit[] = [];
+    const books = Object.values(BOLLS_BIBLE_MAP).sort((a, b) => a - b);
+    // Read in small groups in canonical order. Reuse the book requests used by
+    // reference searches, and stop as soon as the result limit has been reached.
+    for (let start = 0; start < books.length; start += 4) {
+      signal?.throwIfAborted();
+      const group = books.slice(start, start + 4);
+      const data = await Promise.allSettled(group.map(id => localBook(edition, id)));
+      for (const [index, book] of data.entries()) {
+        signal?.throwIfAborted();
+        if (book.status === 'rejected') {
+          throw new Error(`Some books in ${edition} could not be loaded. Reconnect and try again.`);
+        }
+        const bollsId = group[index];
+        for (const [chapter, verses] of Object.entries(book.value)) {
+          for (const verse of verses) {
+            const text = toPlainText(verse.text, bollsId, verse.verse, edition);
+            if (text.normalize().toLowerCase().includes(cleanQuery)) {
+              hits.push({ bollsId, chapter: Number(chapter), verse: verse.verse, text });
+              if (hits.length >= limit) return hits;
+            }
+          }
+        }
       }
-    })
-  );
+    }
+    return hits;
+  }
+
+  const res = await fetch(`https://bolls.life/search/${edition}/?search=${encodeURIComponent(cleanQuery)}`, { signal });
+  if (!res.ok) throw new Error(`Search is unavailable in ${edition}. Please try again.`);
+  const rows: Array<{ book: number; chapter: number; verse: number; text: string }> = await res.json();
+  return rows.slice(0, limit).map(r => ({
+    bollsId: r.book,
+    chapter: r.chapter,
+    verse: r.verse,
+    text: toPlainText(r.text, r.book, r.verse, edition),
+  })).filter(hit => hit.text);
 }
 
 /** Fetches the referenced verses in `version` and joins them into one quotable line. */
 export async function fetchVerseText(version: string, ref: ParsedVerseRef): Promise<string> {
   const chapterData = await fetchChapter(version, ref.bollsId, ref.chapter);
 
-  const text = ref.verses
-    .map(n => chapterData.find(v => v.verse === n))
-    .filter((v): v is BollsVerse => Boolean(v))
-    .map(v => toPlainText(v.text, ref.bollsId, v.verse, version))
-    .filter(Boolean)
-    .join(' ');
-
-  if (!text) throw new Error('Verse not found in this version.');
-  return text;
+  const parts = ref.verses.map(n => {
+    const verse = chapterData.find(v => v.verse === n);
+    return verse ? toPlainText(verse.text, ref.bollsId, n, version) : '';
+  });
+  if (parts.length === 0 || parts.some(text => !text)) {
+    throw new Error(`The complete passage is unavailable in ${version}. Check the reference or try another version.`);
+  }
+  return parts.join(' ');
 }
 
 export interface PassageSnippetVerse {

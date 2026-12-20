@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ChevronRight, ChevronDown, ChevronUp, BookOpen, Globe, Headphones, PlayCircle, Radio, Search, ChevronLeft, ArrowLeft, X, Eye, EyeOff, Check, Plus, Loader2, Settings } from 'lucide-react';
+import { ChevronRight, ChevronDown, ChevronUp, BookOpen, Globe, Headphones, PlayCircle, Radio, Search, ChevronLeft, ArrowLeft, X, Eye, EyeOff, Plus, Loader2, Settings, SlidersHorizontal } from 'lucide-react';
 import { useSearchParams, useNavigate, useParams, useLocation } from 'react-router-dom';
-import { guidePath, parseReaderRef, readerPath, readerPathFromLegacyParams } from '../utils/readerRoute';
+import { guidePath, parseReaderRef, readerPathFromLegacyParams } from '../utils/readerRoute';
 import { NT_STUDY_GUIDES } from '../data/guides';
 import { OT_STUDY_GUIDES } from '../data/otGuides';
 import { NT_BOOKS } from '../data/ntBooks';
 import { OT_BOOKS } from '../data/otBooks';
 import { BibleBrowser, BookCard } from '../components/guides/BibleBrowser';
+import { useReadingNavigation } from '../components/guides/useReadingNavigation';
 import { ChapterReader } from '../components/guides/ChapterReader';
 import { MemorySentence } from '../components/guides/MemorySentence';
 import { KeyVerseCard } from '../components/guides/KeyVerseCard';
@@ -20,12 +21,32 @@ import { TRANSLATION_OPTIONS } from '../data/bibleMap';
 import { fetchVerseText, formatVerseNumbers, parseVerseRef } from '../utils/verseText';
 import { useToast } from '../context/ToastContext';
 import { Modal } from '../components/ui/Modal';
+import { CollectionCreator } from '../components/dashboard/CollectionControls';
+import { matchingCollection } from '../components/dashboard/passages';
+import { prepareSave, type PassageDraft } from '../components/dashboard/savePassages';
 import { Button } from '../components/ui/Button';
 import { ManageTopicsModal } from '../components/dashboard/ManageTopicsModal';
 
 const ALL_BOOKS = [...OT_BOOKS, ...NT_BOOKS];
 
 type TestamentFilter = 'ALL' | 'OT' | 'NT';
+
+const testaments: [TestamentFilter, string][] = [['ALL', 'All books'], ['OT', 'Old Testament'], ['NT', 'New Testament']];
+
+interface LibraryView {
+  key: string;
+  activeTab: 'books' | 'guides';
+  searchQuery: string;
+  testamentFilter: TestamentFilter;
+  sectionFilter: string;
+  filtersOpen: boolean;
+  coversOnlyMode: boolean;
+  collapsedSections: Record<string, boolean>;
+  collapsedSections2: Record<string, boolean>;
+}
+
+// Keep the last browsing context when a Reader, search or guide is closed.
+let lastLibrary: LibraryView | null = null;
 
 const LIBRARY_SECTION_GROUPS: {
   label: string;
@@ -95,7 +116,7 @@ const ChapterAnchorCard = ({
 }) => {
   const [imgSrc, setImgSrc] = useState(`/chapters/${guideId}/ch${anchor.ch}.png`);
   const [imgErr, setImgErr] = useState(false);
-  const navigate = useNavigate();
+  const { openReading } = useReadingNavigation();
 
   useEffect(() => {
     setImgSrc(`/chapters/${guideId}/ch${anchor.ch}.png`);
@@ -110,10 +131,7 @@ const ChapterAnchorCard = ({
     }
   };
 
-  const handleOpenChapter = () => {
-    const path = readerPath(guideId, anchor.ch);
-    if (path) navigate(path);
-  };
+  const handleOpenChapter = () => openReading(guideId, anchor.ch);
 
   return (
     <div
@@ -137,7 +155,7 @@ const ChapterAnchorCard = ({
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-5xl font-heading font-bold text-muted/25">{anchor.ch}</span>
+            <span className="text-sm text-secondary">Picture unavailable</span>
           </div>
         )}
         <span className="absolute top-2.5 left-2.5 min-w-[28px] min-h-[28px] px-2 py-0.5 rounded-full bg-background/90 border border-card-border flex items-center justify-center font-bold text-xs text-primary tabular-nums">
@@ -153,7 +171,7 @@ const ChapterAnchorCard = ({
         aria-label={revealed ? `Hide anchor for chapter ${anchor.ch}` : `Show anchor for chapter ${anchor.ch}`}
         className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-card-hover/60 transition-colors"
       >
-        <span className={`font-heading font-semibold tracking-wide truncate ${revealed ? 'text-sm uppercase text-accent' : 'text-xs font-bold text-accent'}`}>
+        <span className={`font-semibold [overflow-wrap:anywhere] ${revealed ? 'text-sm uppercase text-accent' : 'text-xs font-bold text-accent'}`}>
           {revealed ? anchor.word : 'Show anchor'}
         </span>
         {revealed ? (
@@ -223,7 +241,7 @@ const BibleIndexModal: React.FC<{
         <button
           type="button"
           onClick={onClose}
-          className="min-w-[44px] min-h-[44px] -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
+          className="min-w-[44px] min-h-12 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
           aria-label="Close index"
         >
           <X className="w-5 h-5 text-secondary" />
@@ -279,7 +297,7 @@ const BibleIndexModal: React.FC<{
                     )}
                     <span className="flex flex-col items-end min-w-0">
                       <span className={`text-[15px] leading-tight ${isOtSelected ? 'font-bold' : 'font-medium'}`}>{ot ? getBookName(ot.id, BOOK_SHORT[ot.id] || ot.name, state.settings.bibleVersion) : ""}</span>
-                      {ot && <span className={`text-[0.625rem] leading-tight truncate max-w-[110px] ${otDivision!.color.text} opacity-80`}>{ot.themeWord}</span>}
+                      {ot && <span className={`text-xs leading-tight truncate max-w-[110px] ${otDivision!.color.text} opacity-80`}>{ot.themeWord}</span>}
                     </span>
                   </button>
                   <button
@@ -293,7 +311,7 @@ const BibleIndexModal: React.FC<{
                   >
                     <span className="flex flex-col items-start min-w-0">
                       <span className={`text-[15px] leading-tight ${isNtSelected ? 'font-bold' : 'font-medium'}`}>{nt ? getBookName(nt.id, BOOK_SHORT[nt.id] || nt.name, state.settings.bibleVersion) : ""}</span>
-                      {nt && <span className={`text-[0.625rem] leading-tight truncate max-w-[110px] ${ntDivision!.color.text} opacity-80`}>{nt.themeWord}</span>}
+                      {nt && <span className={`text-xs leading-tight truncate max-w-[110px] ${ntDivision!.color.text} opacity-80`}>{nt.themeWord}</span>}
                     </span>
                     {nt && (
                       <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${ntMastery && ntMastery.secure > 0 ? ntDivision!.color.bg : 'bg-card-border'}`} aria-hidden="true" />
@@ -316,8 +334,12 @@ export const Guides: React.FC = () => {
   // Read-only now — the screen's own state lives in the path; query params are only
   // inspected to redirect links written before that was true.
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'books' | 'guides'>('books');
-  const [searchQuery, setSearchQuery] = useState('');
+  const location = useLocation();
+  const { openReading, back, origin } = useReadingNavigation();
+  const [restored] = useState(() => lastLibrary?.key === location.key ? lastLibrary : null);
+  const [activeTab, setActiveTab] = useState<'books' | 'guides'>(restored?.activeTab ?? (searchParams.get('tab') === 'guides' ? 'guides' : 'books'));
+  const [searchQuery, setSearchQuery] = useState(restored?.searchQuery ?? '');
+  const [filtersOpen, setFiltersOpen] = useState(restored?.filtersOpen ?? false);
   const [isAddingAll, setIsAddingAll] = useState(false);
   const [addAllTranslation, setAddAllTranslation] = useState<string>(state.settings.bibleVersion || 'LSB');
 
@@ -325,12 +347,17 @@ export const Guides: React.FC = () => {
   const [isManageTopicsOpen, setIsManageTopicsOpen] = useState(false);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [isAddingGroup, setIsAddingGroup] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
+  const [saveProgress, setSaveProgress] = useState('');
+  const [pendingCollection, setPendingCollection] = useState<{ id: string; name: string } | null>(null);
+  const existingCollection = pendingCollection && matchingCollection(state.topics || [], pendingCollection.name);
+  const collectionIds = [...new Set(selectedTopicIds.map(id =>
+    existingCollection && id === pendingCollection?.id ? existingCollection.id : id
+  ))];
 
   const [collapsedSections2, setCollapsedSections2] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(GUIDE_SECTIONS.filter(s => !s.defaultOpen).map(s => [s.id, true]))
+    () => restored?.collapsedSections2 ?? Object.fromEntries(GUIDE_SECTIONS.filter(s => !s.defaultOpen).map(s => [s.id, true]))
   );
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>(restored?.collapsedSections ?? {});
 
   const toggleSection = (section: string) => {
     setCollapsedSections(prev => ({ ...prev, [section]: !prev[section] }));
@@ -348,8 +375,8 @@ export const Guides: React.FC = () => {
   // the book, which is what its BlockProgress record is keyed by.
   const [drillBlock, setDrillBlock] = useState<{ label: string; blockIndex: number; anchors: ChainAnchor[] } | null>(null);
   const [galleryColumns, setGalleryColumns] = useGalleryColumns(SHARED_GALLERY_COLUMNS_KEY, 2);
-  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL');
-  const [sectionFilter, setSectionFilter] = useState<string>('All');
+  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>(restored?.testamentFilter ?? 'ALL');
+  const [sectionFilter, setSectionFilter] = useState<string>(restored?.sectionFilter ?? 'All');
   const [chooseChapterOpen, setChooseChapterOpen] = useState(false);
   const [chooseBookOpen, setChooseBookOpen] = useState(false);
   const [blockChapterPicker, setBlockChapterPicker] = useState<{ label: string; start: number; end: number } | null>(null);
@@ -361,12 +388,11 @@ export const Guides: React.FC = () => {
   // leaving art and theme word, so browsing becomes a recognition pass instead of
   // a lookup list. One piece of UI state; BookCard already knows how to render
   // either way (see coversOnly there).
-  const [coversOnlyMode, setCoversOnlyMode] = useState(false);
+  const [coversOnlyMode, setCoversOnlyMode] = useState(restored?.coversOnlyMode ?? false);
   const mastery = useMastery(ALL_BOOKS);
   
   const { guideId, ref: readerRefParam } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const readerRef = useMemo(() => parseReaderRef(readerRefParam), [readerRefParam]);
   const activeGuideId = guideId ? (BROWSER_SLUG_TO_ID[guideId] || guideId) : null;
@@ -376,7 +402,11 @@ export const Guides: React.FC = () => {
       navigate('/guides');
       return;
     }
-    navigate(guidePath(BROWSER_ID_TO_SLUG[id] || id));
+    if (activeGuideId) scrollToStart();
+    navigate(guidePath(BROWSER_ID_TO_SLUG[id] || id), {
+      replace: Boolean(activeGuideId && ALL_BOOKS.some(book => book.id === activeGuideId)),
+      state: activeGuideId && ALL_BOOKS.some(book => book.id === activeGuideId) ? location.state : origin,
+    });
   };
 
   // Links made before the reader had its own route — bookmarks, shares, anything still
@@ -394,11 +424,33 @@ export const Guides: React.FC = () => {
   }, [searchParams, navigate]);
 
   useEffect(() => {
-    const tab = searchParams.get('tab');
-    if (tab === 'guides' || tab === 'books') {
-      setActiveTab(tab);
+    if (!activeGuideId && !readerRef) {
+      lastLibrary = { key: location.key, activeTab, searchQuery, testamentFilter, sectionFilter, filtersOpen,
+        coversOnlyMode, collapsedSections, collapsedSections2 };
     }
-  }, [searchParams]);
+  }, [activeGuideId, readerRef, location.key, activeTab, searchQuery, testamentFilter, sectionFilter, filtersOpen,
+    coversOnlyMode, collapsedSections, collapsedSections2]);
+
+  const scrollToStart = () => document.getElementById('main-scroll-container')?.scrollTo(0, 0);
+  const switchTab = (tab: 'guides' | 'books') => {
+    setActiveTab(tab);
+    setSearchQuery('');
+    setFiltersOpen(false);
+    scrollToStart();
+  };
+  const resetFilters = () => {
+    setSearchQuery('');
+    setTestamentFilter('ALL');
+    setSectionFilter('All');
+    setCoversOnlyMode(false);
+    scrollToStart();
+  };
+
+  const filtersApplied = [
+    searchQuery.trim() || (testamentFilter !== 'ALL' ? testaments.find(t => t[0] === testamentFilter)?.[1] : ''),
+    !searchQuery.trim() && sectionFilter !== 'All' ? sectionFilter : '',
+    coversOnlyMode ? 'Covers only' : '',
+  ].filter(Boolean).join(' · ');
 
   const handleScrollToChapter = (ch: number) => {
     const el = document.getElementById(`chapter-anchor-${ch}`);
@@ -480,14 +532,6 @@ export const Guides: React.FC = () => {
     observer.observe(el);
     measure();
     return () => observer.disconnect();
-  }, [activeGuideId]);
-
-  // Scroll to top when switching books
-  useEffect(() => {
-    const scrollContainer = document.getElementById('main-scroll-container');
-    if (scrollContainer) {
-      scrollContainer.scrollTop = 0;
-    }
   }, [activeGuideId]);
 
   // Arriving here from the Dashboard's "due for review" list — jump straight to
@@ -601,92 +645,56 @@ export const Guides: React.FC = () => {
     return null;
   }, [activeGuideId]);
 
-  useEffect(() => {
-    if (isGroupModalOpen) {
-      setIsAddingGroup(false);
-      setNewGroupName('');
-    }
-  }, [isGroupModalOpen]);
-
-  const handleCreateGroup = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newGroupName.trim();
-    if (trimmed) {
-      const newTopicId = crypto.randomUUID();
-      dispatch({ type: 'ADD_TOPIC', payload: { id: newTopicId, name: trimmed } });
-      setSelectedTopicIds(prev => [...prev, newTopicId]);
-      setNewGroupName('');
-      setIsAddingGroup(false);
-    }
-  };
-
   const handleOpenAddAll = () => {
     if (!activeGuide) return;
-    const existingTopic = (state.topics || []).find(t => t.name === activeGuide.title);
-    if (existingTopic) {
-      setSelectedTopicIds([existingTopic.id]);
-    } else {
-      const newTopicId = crypto.randomUUID();
-      dispatch({ type: 'ADD_TOPIC', payload: { id: newTopicId, name: activeGuide.title } });
-      setSelectedTopicIds([newTopicId]);
-    }
+    const existing = matchingCollection(state.topics || [], activeGuide.title);
+    const collection = existing || { id: crypto.randomUUID(), name: activeGuide.title };
+    setPendingCollection(existing ? null : collection);
+    setSelectedTopicIds([collection.id]);
+    setIsAddingGroup(false);
     setIsGroupModalOpen(true);
   };
 
   const handleAddAllKeyVerses = async () => {
-    setIsGroupModalOpen(false);
-    if (!activeGuide?.keyVerses?.length) return;
+    if (!activeGuide?.keyVerses?.length || isAddingAll) return;
     setIsAddingAll(true);
-    
+    const available: PassageDraft[] = [];
+    const missing: string[] = [];
     try {
-      let addedCount = 0;
-      let skippedCount = 0;
-
-      for (const kv of activeGuide.keyVerses) {
+      for (const [index, kv] of activeGuide.keyVerses.entries()) {
+        setSaveProgress(`Checking ${index + 1} of ${activeGuide.keyVerses.length} passages in ${addAllTranslation}…`);
         const parsed = parseVerseRef(kv.ref, activeGuide.id);
-        if (!parsed) continue;
-        
+        if (!parsed) {
+          missing.push(kv.ref);
+          continue;
+        }
         const bookName = ALL_BOOKS.find(b => b.id === parsed.bookId)?.name || parsed.bookId;
-        const refToSave = `${bookName} ${parsed.chapter}:${formatVerseNumbers(parsed.verses)}`;
-        
-        if (state.verses.some(v => v.ref === refToSave && v.translation === addAllTranslation)) {
-           skippedCount++;
-           continue;
+        const ref = `${bookName} ${parsed.chapter}:${formatVerseNumbers(parsed.verses)}`;
+        const stored = state.verses.find(v => v.ref === ref && v.translation === addAllTranslation);
+        try {
+          const text = stored?.text || await fetchVerseText(addAllTranslation, parsed);
+          available.push({ ref, text, translation: addAllTranslation });
+        } catch {
+          missing.push(kv.ref);
         }
-
-        const text = await fetchVerseText(addAllTranslation, parsed);
-        if (text) {
-          dispatch({
-            type: 'ADD_VERSE',
-            payload: {
-              id: crypto.randomUUID(),
-              ref: refToSave,
-              text,
-              translation: addAllTranslation,
-              addedDate: new Date().toISOString(),
-              status: 'learning',
-              sm2: { interval: 0, repetition: 0, efactor: 2.5, nextDueDate: new Date().toISOString() },
-              streak: 0,
-              attempts: 0,
-              ...(selectedTopicIds.length > 0 ? { topicIds: selectedTopicIds } : {})
-            }
-          });
-          addedCount++;
-        }
-        await new Promise(r => setTimeout(r, 200));
       }
-      
-      if (addedCount > 0) {
-        showToast(`Added ${addedCount} verses to your library!${skippedCount > 0 ? ` (${skippedCount} already existed)` : ''}`, 'success');
-      } else if (skippedCount > 0) {
-        showToast(`All ${skippedCount} verses are already in your library!`, 'error');
+      const { passages, inserted, linked, unchanged } = prepareSave(state.verses, available, collectionIds);
+      if (passages.length) {
+        if (pendingCollection && !existingCollection && selectedTopicIds.includes(pendingCollection.id)) {
+          dispatch({ type: 'ADD_TOPIC', payload: pendingCollection });
+        }
+        dispatch({ type: 'HYDRATE_VERSES', payload: passages });
+      }
+      const summary = `${inserted} new · ${linked} linked · ${unchanged} already saved`;
+      if (missing.length) {
+        showToast(`${summary} · ${missing.length} unavailable in ${addAllTranslation}`, 'info');
       } else {
-        showToast('Failed to add verses.', 'error');
+        showToast(summary, 'success');
       }
-    } catch (e) {
-      showToast('Error adding verses. Please try again.', 'error');
+      setIsGroupModalOpen(false);
     } finally {
       setIsAddingAll(false);
+      setSaveProgress('');
     }
   };
 
@@ -820,6 +828,10 @@ export const Guides: React.FC = () => {
     return claimed.filter(section => section.groups.length);
   }, [filteredCategories]);
 
+  const selectedBook = ALL_BOOKS.find(book => book.id === activeGuideId);
+  const firstGroup = anchorGroups.find(group => group.anchors.length > 1);
+  const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
   // ── In-App Reader view ─────────────────────────────────────────────────────
   if (readerRef) {
     return (
@@ -828,17 +840,7 @@ export const Guides: React.FC = () => {
         chapter={readerRef.chapter}
         initialVerse={readerRef.verse}
         bookTitle={ALL_BOOKS.find((b) => b.id === readerRef.bookId)?.name || activeGuide?.title || 'Book'}
-        // Closing lands on the book's own guide page. Previously this dropped the
-        // reader params and kept whatever ?guide= happened to be set, which was
-        // already updated to follow the book being read.
-        onClose={() => {
-          const state = location.state as { returnTo?: string } | null;
-          if (state?.returnTo) {
-            navigate(state.returnTo);
-          } else {
-            navigate(guidePath(readerRef.bookId), { state: { fromReader: true } });
-          }
-        }}
+        onClose={() => back(guidePath(readerRef.bookId))}
       />
     );
   }
@@ -856,10 +858,10 @@ export const Guides: React.FC = () => {
             page and the chapter reader. */}
         <div
           ref={headerRef}
-          className={`fixed top-0 left-0 right-0 z-40 bg-background border-b border-card-border/60 transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${chromeVisible ? 'translate-y-0' : '-translate-y-full'} px-5 sm:px-8 lg:px-8`}
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+          className={`fixed top-0 left-0 right-0 z-40 bg-background border-b border-card-border/60 transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${chromeVisible ? 'translate-y-0' : '-translate-y-full'} px-2 sm:px-6`}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.5rem)' }}
         >
-          <div className="max-w-4xl mx-auto w-full pb-3 flex items-center justify-between gap-2 min-h-[3rem]">
+          <div className="max-w-4xl mx-auto w-full pb-2 flex items-center justify-between gap-1 min-h-12">
             <button
               type="button"
               onClick={() => setActiveGuideId(null)}
@@ -928,39 +930,26 @@ export const Guides: React.FC = () => {
         <div
           ref={headerRef}
           className={`fixed top-0 left-0 right-0 z-40 bg-background border-b border-card-border/60 transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${chromeVisible ? 'translate-y-0' : '-translate-y-full'} px-5 sm:px-8 lg:px-8`}
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.5rem)' }}
         >
-          <div className="max-w-4xl mx-auto w-full pb-3 flex items-center justify-between gap-2 min-h-[3rem]">
+          <div className="max-w-4xl mx-auto w-full pb-3 flex items-center justify-between gap-[8px] min-h-[48px]">
             <button
               type="button"
-              onClick={() => {
-                const state = location.state as { fromReader?: boolean } | null;
-                if (window.history.length > 1 && !state?.fromReader) {
-                  navigate(-1);
-                } else {
-                  setActiveGuideId(
-                    activeGuide.type === 'book-guide'
-                      ? (OT_BOOKS.some(b => b.id === activeGuide.id) ? BIBLE_BROWSER_OT : BIBLE_BROWSER_NT)
-                      : null
-                  );
-                }
-              }}
-              className="min-w-[40px] min-h-[40px] -ml-1.5 rounded-full flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
-              title="Go back"
-              aria-label="Go back"
+              onClick={() => back('/guides')}
+              className="size-[48px] rounded-full flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
+              title="Back to Bible"
+              aria-label="Back to Bible"
             >
-              <ArrowLeft className="w-5 h-5 sm:w-6 sm:h-6 text-secondary" />
+              <ArrowLeft className="size-[22px] text-secondary" />
             </button>
             {activeGuide.type === 'book-guide' ? (
               <button
                 type="button"
                 onClick={() => setChooseBookOpen(true)}
                 aria-label={`Change book, ${getBookName(activeGuide.id, activeGuide.title, state.settings.bibleVersion)}`}
-                className="flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1 px-2 rounded-xl hover:bg-card-hover transition-colors"
+                className="flex-1 min-w-0 min-h-[48px] inline-flex items-center gap-1 px-1 rounded-xl hover:bg-card-hover transition-colors"
               >
-                <span className={`font-bold tracking-tight text-primary font-heading leading-tight truncate ${
-                  activeGuide.title.length > 18 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
-                }`}>
+                <span className="text-left font-semibold tracking-tight text-primary leading-tight text-[min(1.25rem,30px)] [overflow-wrap:anywhere]">
                   {getBookName(activeGuide.id, activeGuide.title, state.settings.bibleVersion)}
                 </span>
                 <ChevronDown className="w-4 h-4 text-secondary shrink-0" />
@@ -996,8 +985,8 @@ export const Guides: React.FC = () => {
             >
               <div className={`max-w-2xl w-full mx-5 sm:mx-8 -mt-px px-3 py-1.5 rounded-b-md border-x border-b border-card-border bg-card-elevated flex items-center gap-2 shadow-sm`}>
                 <span className={`w-2 h-2 rounded-full ${color.bg} flex-shrink-0`} />
-                <span className={`text-[0.6875rem] font-bold uppercase tracking-widest ${color.text}`}>{block.label}</span>
-                <span className="text-[0.6875rem] text-muted">· {block.chapters}</span>
+                <span className={`text-xs font-bold uppercase tracking-widest ${color.text}`}>{block.label}</span>
+                <span className="text-xs text-muted">· {block.chapters}</span>
               </div>
             </div>
           );
@@ -1112,91 +1101,53 @@ export const Guides: React.FC = () => {
           )}
 
           {/* ── Book guide ── */}
+          {activeGuide.type === 'book-guide' && (
+              selectedBook && (
+                <section className="flex flex-col gap-3 items-start">
+                  <div className="w-full relative aspect-[4/3] rounded-[20px] overflow-hidden bg-card-elevated">
+                    <span className="absolute inset-0 grid place-items-center text-secondary">Cover unavailable</span>
+                    <img key={selectedBook.id} src={selectedBook.image} alt={getBookName(selectedBook.id, selectedBook.name, state.settings.bibleVersion)}
+                      className="absolute inset-0 size-full object-cover object-top bg-card" onError={e => { e.currentTarget.hidden = true; }} />
+                  </div>
+                  <p className="font-semibold text-accent">{selectedBook.themeWord}</p>
+                  <h2 className="text-xl font-medium leading-snug">{activeGuide.subtitle || selectedBook.subtitle}</h2>
+                  <div className="w-full flex justify-between items-center flex-wrap gap-x-4">
+                    <h3 className="text-xl font-semibold">{selectedBook.chapters} {selectedBook.chapters === 1 ? 'chapter' : 'chapters'}</h3>
+                    {!!activeGuide.anchors?.length && (
+                      <button type="button" className="min-h-12 text-accent text-sm font-semibold" onClick={() => {
+                        setChapterThemesOpen(true);
+                        requestAnimationFrame(() => jumpTo('guide-chapters'));
+                      }}>Chapter pictures</button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {Array.from({ length: Math.min(10, selectedBook.chapters) }, (_, i) => i + 1).map(ch => (
+                      <button key={ch} type="button" onClick={() => openReading(selectedBook.id, ch)}
+                        aria-label={`Open ${getBookName(selectedBook.id, selectedBook.name, state.settings.bibleVersion)} ${ch}`}
+                        className="min-w-12 min-h-12 px-2 text-sm font-semibold rounded-2xl bg-accent/10 text-accent hover:bg-accent/20">{ch}</button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setChooseChapterOpen(true)}
+                    className="w-full min-h-12 rounded-full text-sm font-semibold border border-card-border text-accent hover:bg-card-hover">
+                    Choose chapter
+                  </button>
+                  <div className="flex flex-wrap gap-x-1.5 text-sm font-semibold text-accent [&>button]:min-h-12 [&>button]:px-2 [&>button]:rounded-full [&>button:hover]:bg-card-hover">
+                    {!!activeGuide.keyVerses?.length && <button type="button" onClick={() => jumpTo('guide-key-verses')}>Jump to key verses</button>}
+                    {activeGuide.memorySentence && <button type="button" onClick={() => jumpTo('memory-sentence-section')}>Jump to memory sentence</button>}
+                    {!!activeGuide.blocks?.length && <button type="button" onClick={() => jumpTo('guide-structure')}>Structure</button>}
+                    <button type="button" onClick={() => setCommentaryModalOpen(true)}>Commentaries</button>
+                    {firstGroup?.block && <button type="button" onClick={() => setDrillBlock({
+                      label: firstGroup.block.label, blockIndex: firstGroup.colorIndex, anchors: firstGroup.anchors,
+                    })}>Practice first group</button>}
+                  </div>
+                  <p className="text-sm text-secondary">{OT_BOOKS.some(b => b.id === selectedBook.id) ? 'Old Testament' : 'New Testament'}</p>
+                  {activeGuide.structureFormula && <p className="text-sm text-secondary">Chapter groups · {activeGuide.structureFormula}</p>}
+                </section>
+              )
+          )}
+
           {activeGuide.type === 'book-guide' && activeGuide.blocks && (
             <div className="flex flex-col gap-6">
-
-              {/* Book Hero + Chapter Entry + Quick Jumps */}
-              <div className="flex flex-col items-center mb-2 mt-2 gap-3">
-                <div className="text-[0.625rem] uppercase tracking-[0.2em] font-bold text-muted text-center">
-                  NARRATIVE ARCHITECTURE · {activeGuide.chapters || 28} CHAPTERS
-                </div>
-                {activeGuide.structureFormula && (
-                  <div className="font-heading font-bold text-accent-light text-lg tracking-wide text-center">
-                    {activeGuide.structureFormula}
-                  </div>
-                )}
-                {ALL_BOOKS.some((b) => b.id === activeGuide.id) && (
-                  <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = readerPath(activeGuide.id, 1);
-                        if (target) navigate(target);
-                      }}
-                      className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-on-accent shadow-sm hover:opacity-90 transition-opacity"
-                    >
-                      <BookOpen className="h-4 w-4" />
-                      Read chapter 1
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChooseChapterOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card px-4 py-2.5 text-sm font-semibold text-primary hover:border-accent/50 transition-colors"
-                    >
-                      Choose chapter
-                    </button>
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {activeGuide.blocks?.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('guide-structure')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="rounded-full border border-card-border bg-card px-3 py-1 text-xs font-semibold text-secondary hover:text-primary hover:border-accent/40 transition-colors"
-                    >
-                      Structure
-                    </button>
-                  )}
-                  {activeGuide.anchors?.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setChapterThemesOpen(true);
-                        setTimeout(() => document.getElementById('guide-chapters')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
-                      }}
-                      className="rounded-full border border-card-border bg-card px-3 py-1 text-xs font-semibold text-secondary hover:text-primary hover:border-accent/40 transition-colors"
-                    >
-                      Chapter themes
-                    </button>
-                  )}
-                  {activeGuide.keyVerses?.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('guide-key-verses')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="rounded-full border border-card-border bg-card px-3 py-1 text-xs font-semibold text-secondary hover:text-primary hover:border-accent/40 transition-colors"
-                    >
-                      Key verses
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => document.getElementById('guide-commentary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                    className="rounded-full border border-card-border bg-card px-3 py-1 text-xs font-semibold text-secondary hover:text-primary hover:border-accent/40 transition-colors"
-                  >
-                    Commentary
-                  </button>
-                  {activeGuide.memorySentence && (
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('memory-sentence-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs font-semibold text-accent hover:bg-accent/15 transition-colors"
-                    >
-                      Memory sentence
-                    </button>
-                  )}
-                </div>
-              </div>
-
               {/* CHAPTER DISTRIBUTION */}
               {(() => {
                 // Single-chapter books (Obadiah, Philemon, Jude, 2-3 John) have nothing
@@ -1223,7 +1174,7 @@ export const Guides: React.FC = () => {
 
                 return (
                   <div className="flex flex-col mb-4 px-2">
-                    <h3 className="text-center text-[0.625rem] uppercase tracking-[0.2em] font-bold text-secondary mb-4">
+                    <h3 className="text-left text-xl font-semibold text-primary mb-4">
                       {isVerseBased ? 'Verse Distribution' : 'Chapter Distribution'}
                     </h3>
 
@@ -1264,7 +1215,7 @@ export const Guides: React.FC = () => {
                                />
                              )}
                              <span className="relative font-bold text-white/90 text-sm">{block.chapters.replace('–', '-')}</span>
-                             <span className="relative text-white/70 text-[0.625rem]">{count}{unitLabel}</span>
+                             <span className="relative text-white/70 text-xs">{count}{unitLabel}</span>
                            </button>
                          );
                       })}
@@ -1282,7 +1233,7 @@ export const Guides: React.FC = () => {
                            return (
                              <div
                                key={i}
-                               className="absolute text-[0.6875rem] text-muted font-medium"
+                               className="absolute text-xs text-muted font-medium"
                                style={{ left: `${leftPercent}%` }}
                              >
                                {start}
@@ -1332,11 +1283,8 @@ export const Guides: React.FC = () => {
 
                   const handleStructureTap = () => {
                     if (isVerseBased || (activeGuide.chapters || 1) === 1 || start === rangeEnd) {
-                      const path = readerPath(activeGuide.id, isVerseBased ? 1 : start);
-                      if (path) {
-                        navigate(path);
-                        return;
-                      }
+                      openReading(activeGuide.id, isVerseBased ? 1 : start, isVerseBased ? start : undefined);
+                      return;
                     }
                     if (rangeEnd > start) {
                       setBlockChapterPicker({ label: labelTitleCase, start, end: rangeEnd });
@@ -1353,7 +1301,7 @@ export const Guides: React.FC = () => {
                       className="w-full text-left flex rounded-lg overflow-hidden bg-card border border-card-border hover:bg-card-hover transition-colors min-h-[80px]"
                     >
                       <div className={`w-[72px] flex-shrink-0 flex flex-col items-center justify-center border-l-4 ${color.border} border-r border-r-card-border`}>
-                         <span className="text-[0.625rem] uppercase font-bold text-muted tracking-widest mb-0.5">{isVerseBased ? 'V' : 'CH'}</span>
+                         <span className="text-xs uppercase font-bold text-muted tracking-widest mb-0.5">{isVerseBased ? 'V' : 'CH'}</span>
                          <span className={`text-xl font-bold ${color.text} font-heading leading-none`}>{block.chapters.replace('–', '-')}</span>
                       </div>
                       
@@ -1370,7 +1318,7 @@ export const Guides: React.FC = () => {
                                DISCOURSE
                              </span>
                           ) : <div />}
-                          <span className="text-[0.6875rem] text-muted font-medium mt-auto">{percent}</span>
+                          <span className="text-xs text-muted font-medium mt-auto">{percent}</span>
                         </div>
                       </div>
                     </button>
@@ -1386,12 +1334,12 @@ export const Guides: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setChapterThemesOpen(v => !v)}
-                      className="flex items-center gap-2 text-left group"
+                      className="flex items-center gap-2 text-left group min-h-12"
                     >
-                      <h3 className="font-bold text-accent-light text-sm uppercase tracking-[0.15em]">
-                        Chapter themes
+                      <h3 className="font-semibold text-primary text-xl">
+                        Chapter pictures
                       </h3>
-                      <span className="rounded-full bg-card-elevated px-2 py-0.5 text-[0.6875rem] font-semibold text-muted tabular-nums">
+                      <span className="rounded-full bg-card-elevated px-2 py-0.5 text-xs font-semibold text-muted tabular-nums">
                         {activeGuide.anchors.length}
                       </span>
                       {chapterThemesOpen ? (
@@ -1405,7 +1353,7 @@ export const Guides: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setShowAllAnchors(v => !v)}
-                          className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent hover:text-accent-hover transition-colors min-h-[36px] px-2"
+                          className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent hover:text-accent-hover transition-colors min-h-12 px-2"
                         >
                           {showAllAnchors ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           {showAllAnchors ? 'Hide all' : 'Reveal all'}
@@ -1437,12 +1385,13 @@ export const Guides: React.FC = () => {
                                 if (next.has(colorIndex)) next.delete(colorIndex); else next.add(colorIndex);
                                 return next;
                               })}
-                              className="flex-1 flex items-center justify-between gap-2 text-left"
+                              aria-expanded={!isCollapsed}
+                              className="flex-1 min-w-0 min-h-12 flex items-center justify-between gap-2 text-left"
                             >
-                              <span className={`font-heading font-bold text-sm ${color.text}`}>
+                              <span className="font-semibold text-sm text-primary">
                                 {block.label} <span className="text-muted font-normal">· {block.chapters}</span>
                               </span>
-                              <span className="flex items-center gap-2 text-[0.625rem] text-muted font-medium tabular-nums">
+                              <span className="flex shrink-0 items-center gap-2 text-xs text-secondary font-medium tabular-nums whitespace-nowrap">
                                 {revealedInBlock}/{anchors.length}
                                 {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                               </span>
@@ -1461,7 +1410,7 @@ export const Guides: React.FC = () => {
                                 title={chain
                                   ? `Chain last run at ${Math.round(chain.lastAccuracy * 100)}%${chainDue ? ' — due now' : ''}`
                                   : `Drill the ${block.label} chain`}
-                                className={`flex-shrink-0 text-[0.625rem] font-bold uppercase tracking-wider rounded-md px-2 py-1 transition-colors border ${
+                                className={`min-h-12 min-w-12 flex-shrink-0 text-sm font-medium rounded-2xl px-2 py-1 transition-colors border ${
                                   chainDue
                                     ? 'text-accent border-accent/50 bg-accent/10'
                                     : 'text-muted hover:text-accent border-card-border hover:border-accent/40'
@@ -1511,7 +1460,7 @@ export const Guides: React.FC = () => {
           {activeGuide.keyVerses && (
             <div id="guide-key-verses" className="mt-2 pt-6 border-t border-card-border flex flex-col gap-4 scroll-mt-24">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h3 className="font-bold text-sm uppercase tracking-[0.15em]" style={{ color: 'var(--accent-light)' }}>Key Verses</h3>
+                <h3 className="font-semibold text-xl text-primary">Key verses</h3>
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
                   <div className="flex-1 sm:flex-none sm:w-auto min-w-[120px]">
                     <CustomSelect
@@ -1577,47 +1526,22 @@ export const Guides: React.FC = () => {
 
         </div>
 
-        {/* Bottom book navigation — same fixed bar, transition and toggle state as
-            the reader's chapter bar. left-64 was dropped: the desktop sidebar is
-            hidden on guide pages (isFullscreenView in AppLayout), so offsetting for
-            it left a dead 256px strip the bar refused to span. */}
-        <div className={`
-          fixed bottom-0 left-0 right-0
-          bg-card border-t border-card-border
-          z-40 transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)]
-          ${chromeVisible ? 'translate-y-0' : 'translate-y-full'}
-        `}>
-          <div className="max-w-4xl mx-auto flex items-center justify-between px-5 sm:px-8 py-3 pb-safe">
-            <button
-              onClick={handlePrevBook}
-              className="flex items-center gap-1 px-3 py-2 rounded-md text-sm font-medium transition-colors hover:bg-card-hover text-secondary hover:text-primary relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
-              title={prevBook?.name || ''}
-            >
-              <ChevronLeft className="w-4 h-4 flex-shrink-0" />
-              <span className="hidden sm:block truncate max-w-[120px]">{prevBook ? getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion) : ""}</span>
-              <span className="sm:hidden truncate max-w-[80px]">
-                {prevBook ? ((state.settings.bibleVersion === 'TELIRV' || state.settings.bibleVersion === 'TBSI') ? getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion) : (getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion).length <= 4 ? getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion) : (getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion).startsWith("1 ") || getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion).startsWith("2 ") || getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion).startsWith("3 ") ? getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion).substring(0, 5).replace(" ", "") : getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion).substring(0, 3)))) : ""}
-              </span>
+        <div inert={!chromeVisible} className={`fixed bottom-0 left-0 right-0 bg-card border-t border-card-border z-40 transition-transform duration-200 ${chromeVisible ? 'translate-y-0' : 'translate-y-full'}`}
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+          <div className="max-w-4xl mx-auto flex items-center justify-between gap-1 px-2 py-1 text-sm font-medium text-accent">
+            <button type="button" onClick={handlePrevBook} disabled={!prevBook} aria-label={`Previous book, ${prevBook?.name ?? ''}`}
+              className="flex flex-1 min-w-0 items-center min-h-12 justify-start gap-1 rounded-full px-1.5 hover:bg-card-hover disabled:opacity-35">
+              <ChevronLeft size={20} className="shrink-0" />
+              <span className="truncate">{prevBook && getBookName(prevBook.id, prevBook.name, state.settings.bibleVersion)}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setChooseBookOpen(true)}
-              className="flex items-center gap-1 text-xs font-bold text-muted uppercase tracking-wider hover:text-primary transition-colors border border-card-border rounded-md px-3 py-1.5 relative after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']"
-            >
-              All books
+            <button type="button" onClick={() => setChooseBookOpen(true)} aria-haspopup="dialog"
+              className="flex items-center gap-1 min-h-12 px-3 rounded-full hover:bg-card-hover">
+              All books<ChevronDown size={16} />
             </button>
-
-            <button
-              onClick={handleNextBook}
-              className="flex items-center gap-1 px-3 py-2 rounded-md text-sm font-medium transition-colors hover:bg-card-hover text-secondary hover:text-primary relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
-              title={nextBook?.name || ''}
-            >
-              <span className="hidden sm:block truncate max-w-[120px]">{nextBook ? getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion) : ""}</span>
-              <span className="sm:hidden truncate max-w-[80px]">
-                {nextBook ? ((state.settings.bibleVersion === 'TELIRV' || state.settings.bibleVersion === 'TBSI') ? getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion) : (getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion).length <= 4 ? getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion) : (getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion).startsWith("1 ") || getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion).startsWith("2 ") || getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion).startsWith("3 ") ? getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion).substring(0, 5).replace(" ", "") : getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion).substring(0, 3)))) : ""}
-              </span>
-              <ChevronRight className="w-4 h-4 flex-shrink-0" />
+            <button type="button" onClick={handleNextBook} disabled={!nextBook} aria-label={`Next book, ${nextBook?.name ?? ''}`}
+              className="flex flex-1 min-w-0 items-center justify-end min-h-12 gap-1 rounded-full px-1.5 hover:bg-card-hover disabled:opacity-35">
+              <span className="truncate">{nextBook && getBookName(nextBook.id, nextBook.name, state.settings.bibleVersion)}</span>
+              <ChevronRight size={20} className="shrink-0" />
             </button>
           </div>
         </div>
@@ -1650,18 +1574,17 @@ export const Guides: React.FC = () => {
           title="Choose chapter"
           subtitle={activeGuide.title}
         >
-          <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 p-5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-2 p-4">
             {Array.from({ length: Number(activeGuide.chapters) || 1 }, (_, i) => i + 1).map((ch) => (
               <button
                 key={ch}
                 type="button"
                 onClick={() => {
                   setChooseChapterOpen(false);
-                  const path = readerPath(activeGuide.id, ch);
-                  if (path) navigate(path);
+                  openReading(activeGuide.id, ch);
                 }}
                 aria-label={`Read chapter ${ch}`}
-                className="min-h-[44px] rounded-xl border border-card-border bg-card-elevated text-sm font-bold text-primary hover:border-accent hover:text-accent transition-colors tabular-nums"
+                className="min-h-12 rounded-xl border border-card-border bg-card-elevated text-sm font-bold text-primary hover:border-accent hover:text-accent transition-colors tabular-nums"
               >
                 {ch}
               </button>
@@ -1689,10 +1612,9 @@ export const Guides: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setBlockChapterPicker(null);
-                      const path = readerPath(activeGuide.id, ch);
-                      if (path) navigate(path);
+                      openReading(activeGuide.id, ch);
                     }}
-                    className="min-h-[44px] rounded-xl border border-card-border bg-card-elevated text-sm font-bold text-primary hover:border-accent hover:text-accent transition-colors tabular-nums"
+                    className="min-h-12 rounded-xl border border-card-border bg-card-elevated text-sm font-bold text-primary hover:border-accent hover:text-accent transition-colors tabular-nums"
                   >
                     {ch}
                   </button>
@@ -1736,83 +1658,37 @@ export const Guides: React.FC = () => {
           />
         )}
 
-        <Modal isOpen={isGroupModalOpen} onClose={() => setIsGroupModalOpen(false)} variant="sheet" size="md">
-          <div className="flex flex-col gap-6 p-4">
-            <div className="flex flex-col items-center gap-1">
-              <h2 className="text-xl font-heading font-bold text-primary text-center">Add All Verses</h2>
-              <p className="text-sm text-muted text-center max-w-[280px]">
-                You are about to add {activeGuide.keyVerses?.length} verses to your library in the {addAllTranslation} translation.
-              </p>
+        <Modal isOpen={isGroupModalOpen} onClose={() => { if (!isAddingAll) setIsGroupModalOpen(false); }}
+          variant="sheet" size="md" title="Save key verses">
+          <div className="flex flex-col gap-4 p-5">
+            <p>Save {activeGuide.keyVerses?.length} passages in {addAllTranslation}.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">Collections (optional)</p>
+              <button disabled={isAddingAll} onClick={() => setIsManageTopicsOpen(true)}
+                className="min-h-12 text-sm text-accent font-semibold">Manage collections</button>
             </div>
-
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-center gap-2">
-                <span className="text-[0.6875rem] font-bold text-muted uppercase tracking-wider">Assign to Groups (Optional)</span>
-                <button
-                  onClick={() => setIsManageTopicsOpen(true)}
-                  className="text-muted hover:text-primary transition-colors p-1 rounded hover:bg-card-border flex items-center"
-                  title="Manage Groups"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {state.topics?.map(topic => {
-                  const isActive = selectedTopicIds.includes(topic.id);
-                  return (
-                    <button
-                      key={topic.id}
-                      onClick={() => {
-                        setSelectedTopicIds(prev => 
-                          isActive ? prev.filter(id => id !== topic.id) : [...prev, topic.id]
-                        );
-                      }}
-                      className={`text-[0.8125rem] px-3 py-1.5 rounded-full font-medium transition-colors border ${
-                        isActive 
-                          ? 'bg-accent/15 text-accent border-accent/30' 
-                          : 'bg-transparent text-secondary border-card-border hover:border-card-border-hover hover:text-primary'
-                      }`}
-                    >
-                      {topic.name}
-                    </button>
-                  );
-                })}
-                
-                {isAddingGroup ? (
-                  <form onSubmit={handleCreateGroup} className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      value={newGroupName}
-                      onChange={(e) => setNewGroupName(e.target.value)}
-                      placeholder="New group..."
-                      className="text-[0.8125rem] px-3 py-1.5 rounded-full bg-card border border-accent text-primary focus:outline-none w-32"
-                      autoFocus
-                      onBlur={() => {
-                        if (!newGroupName.trim()) setIsAddingGroup(false);
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newGroupName.trim()}
-                      className="p-1.5 rounded-full text-accent hover:bg-accent/10 disabled:opacity-50 transition-colors"
-                      aria-label="Save group"
-                    >
-                      <Check className="w-4 h-4" />
-                    </button>
-                  </form>
-                ) : (
-                  <button
-                    onClick={() => setIsAddingGroup(true)}
-                    className="text-[0.8125rem] px-3 py-1.5 rounded-full font-medium transition-colors border bg-transparent text-secondary border-card-border border-dashed hover:border-solid hover:border-accent hover:text-accent flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> New Group
+            <div className="flex flex-wrap gap-2">
+              {[...(state.topics || []), ...(pendingCollection && !existingCollection ? [pendingCollection] : [])].map(topic => {
+                const active = collectionIds.includes(topic.id);
+                return (
+                  <button key={topic.id} type="button" disabled={isAddingAll} aria-pressed={active}
+                    onClick={() => setSelectedTopicIds(active ? collectionIds.filter(id => id !== topic.id) : [...collectionIds, topic.id])}
+                    className={`min-h-12 px-4 text-sm font-medium rounded-2xl border [overflow-wrap:anywhere] ${active ? 'border-accent bg-accent/10 text-accent' : 'border-card-border text-secondary'}`}>
+                    {topic.name}
                   </button>
-                )}
-              </div>
+                );
+              })}
             </div>
-
-            <Button onClick={handleAddAllKeyVerses} className="w-full text-lg h-12">
-              Confirm and Add Verses
+            {isAddingGroup ? <CollectionCreator onCancel={() => setIsAddingGroup(false)}
+              onChoose={id => {
+                setSelectedTopicIds(ids => [...new Set([...ids, id])]);
+                setIsAddingGroup(false);
+              }} />
+              : <button type="button" disabled={isAddingAll} onClick={() => setIsAddingGroup(true)}
+                  className="self-start min-h-12 flex items-center gap-2 text-accent font-medium text-sm"><Plus size={18} />Add collection</button>}
+            {saveProgress && <p role="status" className="text-secondary">{saveProgress}</p>}
+            <Button disabled={isAddingAll || isAddingGroup} onClick={handleAddAllKeyVerses} className="w-full min-h-12">
+              {isAddingAll ? 'Saving…' : 'Save passages'}
             </Button>
           </div>
         </Modal>
@@ -1826,145 +1702,100 @@ export const Guides: React.FC = () => {
 
   // ── Main listing view ──────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full pt-2">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-3xl font-heading font-bold text-primary tracking-tight">Bible</h1>
-        <div className="flex items-center gap-2 shrink-0">
-          {activeTab === 'books' && (
-            <GalleryLayoutToggle columns={galleryColumns} onChange={setGalleryColumns} />
+    <div className="flex flex-col gap-4 max-w-5xl mx-auto w-full">
+      <header className="@container sticky top-0 z-20 bg-background pt-3 pb-1">
+        <div className="flex flex-wrap items-center gap-x-1">
+          <h1 className="destination-title min-w-fit text-primary flex-1">
+            {activeTab === 'books' ? 'Bible' : 'Study guides'}
+          </h1>
+          {activeTab === 'guides' && (
+            <button type="button" className="text-sm min-h-[48px] px-3 font-medium text-accent" onClick={() => switchTab('books')}>Books</button>
           )}
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new Event('remora:open-settings'))}
-            aria-label="Open settings"
-            title="Settings"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border border-card-border bg-card text-secondary hover:text-primary hover:border-accent/50 transition-colors"
-          >
-            <Settings className="w-4 h-4" />
+          <button type="button" aria-label="Search Scripture" title="Search Scripture" className="grid place-items-center size-[48px] rounded-full text-primary hover:bg-card-hover" onClick={() => navigate('/lookup', { state: origin })}>
+            <Search size={23} />
+          </button>
+          {activeTab === 'books' && (
+            <button type="button" aria-label="Book filters" title="Book filters" aria-expanded={filtersOpen} aria-controls="book-filters"
+              onClick={() => { if (!filtersOpen) scrollToStart(); setFiltersOpen(!filtersOpen); }}
+              className={`grid place-items-center size-[48px] rounded-full ${filtersOpen || filtersApplied ? 'bg-accent/15 text-accent' : 'text-primary hover:bg-card-hover'}`}>
+              <SlidersHorizontal size={22} />
+            </button>
+          )}
+          <button type="button" onClick={() => window.dispatchEvent(new Event('remora:open-settings'))} aria-label="Open settings" title="Settings"
+            className="grid place-items-center size-[48px] rounded-full text-secondary hover:bg-card-hover">
+            <Settings size={22} />
           </button>
         </div>
-      </div>
-
-      <div className="flex bg-card p-1 rounded-xl shadow-sm border border-card-border sm:max-w-[300px]">
-        <button
-          type="button"
-          onClick={() => setActiveTab('books')}
-          className={`flex-1 min-h-[38px] py-1.5 text-sm font-bold tracking-wide rounded-lg transition-all duration-200 ${activeTab === 'books' ? 'bg-accent/15 text-accent shadow-sm' : 'text-muted hover:text-primary hover:bg-card-elevated'}`}
-        >
-          Books
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('guides')}
-          className={`flex-1 min-h-[38px] py-1.5 text-sm font-bold tracking-wide rounded-lg transition-all duration-200 ${activeTab === 'guides' ? 'bg-accent/15 text-accent shadow-sm' : 'text-muted hover:text-primary hover:bg-card-elevated'}`}
-        >
-          Guides
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 mt-2">
-        <div className="relative flex-1 min-w-[200px]">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Search className="w-4 h-4 text-muted" />
-          </div>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search books, themes, or keywords"
-            className="w-full bg-card border border-card-border rounded-full pl-10 pr-9 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors text-primary placeholder:text-muted shadow-sm"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-muted hover:text-primary"
-            >
-              <X className="w-4 h-4" />
+        {activeTab === 'books' && (
+          <div className="flex flex-wrap items-center justify-between gap-x-1 @min-[22rem]:gap-x-2 gap-y-1 mt-1">
+            <button type="button" aria-haspopup="dialog" onClick={() => setChooseBookOpen(true)}
+              className="flex items-center gap-[6px] min-h-[48px] px-[8px] @min-[22rem]:px-4 rounded-full border border-card-border text-accent font-semibold text-sm hover:bg-card-hover">
+              All books <ChevronDown size={18} />
             </button>
+            <button type="button" onClick={() => switchTab('guides')} aria-label="Study guides" title="Study guides" className="flex min-w-[48px] min-h-[48px] items-center justify-center gap-2 px-[8px] rounded-full text-sm font-medium text-accent hover:bg-card-hover">
+              <BookOpen size={20} /><span className="hidden sm:inline">Study guides</span><span className="hidden @min-[20rem]:inline sm:hidden">Guides</span>
+            </button>
+            <GalleryLayoutToggle columns={galleryColumns} onChange={setGalleryColumns} />
+          </div>
+        )}
+      </header>
+
+      <GuideBookPicker isOpen={chooseBookOpen} selectedBookId={null} bibleVersion={state.settings.bibleVersion}
+        onClose={() => setChooseBookOpen(false)} onSelect={id => setActiveGuideId(id)} />
+
+      {(filtersOpen || activeTab === 'guides') && (
+        <div id="book-filters" className="flex flex-col gap-3">
+          <div className="relative flex items-center gap-2 border border-card-border rounded-3xl min-h-14 pl-4 pr-1 focus-within:ring-2 focus-within:ring-accent">
+            <Search className="shrink-0 text-secondary" size={20} />
+            <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+              aria-label={activeTab === 'books' ? 'Search all books' : 'Search study guides'}
+              placeholder={activeTab === 'books' ? 'Book, theme or keyword' : 'Guide or topic'}
+              className="w-full min-w-0 text-base text-primary bg-transparent outline-none placeholder:text-secondary" />
+            {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="grid place-items-center shrink-0 size-12 rounded-full hover:bg-card-hover"><X size={20} /></button>}
+          </div>
+          {activeTab === 'books' && (
+            <>
+              {!searchQuery.trim() && (
+                <div className="flex flex-wrap gap-2 items-center text-sm font-medium">
+                  {testaments.map(([key, label]) => (
+                    <button key={key} type="button" aria-pressed={testamentFilter === key}
+                      onClick={() => { setTestamentFilter(key); setSectionFilter('All'); }}
+                      className={`min-h-12 px-3.5 rounded-2xl border ${testamentFilter === key ? 'border-transparent bg-accent/15 text-accent' : 'border-card-border text-secondary hover:bg-card-hover'}`}>
+                      {label}
+                    </button>
+                  ))}
+                  <label className="relative flex items-center gap-1.5 min-h-12 px-4 rounded-full bg-accent/10 text-accent focus-within:ring-2 focus-within:ring-accent">
+                    Section · {sectionFilter}<ChevronDown size={17} />
+                    <select aria-label="Book section" value={sectionFilter} onChange={e => setSectionFilter(e.target.value)} className="absolute inset-0 w-full h-full cursor-pointer opacity-0">
+                      <option value="All">All sections</option>
+                      {LIBRARY_SECTION_GROUPS.filter(g => testamentFilter === 'ALL' || g.testament === testamentFilter)
+                        .map(g => <option key={g.label}>{g.label}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-x-3">
+                <button type="button" aria-pressed={coversOnlyMode} onClick={() => setCoversOnlyMode(v => !v)}
+                  className="flex items-center gap-2 px-3 min-h-12 rounded-full text-sm font-semibold text-accent hover:bg-card-hover">
+                  {coversOnlyMode ? <Eye size={18} /> : <EyeOff size={18} />}
+                  {coversOnlyMode ? 'Show book names' : 'Covers only'}
+                </button>
+                {filtersApplied && <button type="button" onClick={resetFilters} className="text-sm min-h-12 font-medium text-accent">Reset filters</button>}
+              </div>
+            </>
           )}
         </div>
-        {/* A recognition pass through the same grid: art and theme word only, name
-            withheld until tapped through to the book itself. */}
-        <button
-          type="button"
-          onClick={() => setCoversOnlyMode(v => !v)}
-          title={coversOnlyMode ? 'Show book names' : 'Hide book names — covers only'}
-          aria-pressed={coversOnlyMode}
-          className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold uppercase tracking-wide transition-colors ${
-            coversOnlyMode ? 'border-accent text-accent bg-accent/10' : 'border-card-border text-muted hover:text-primary hover:border-card-border-hover bg-card'
-          }`}
-        >
-          {coversOnlyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          <span className="hidden sm:inline">Covers only</span>
+      )}
+
+      {!filtersOpen && activeTab === 'books' && filtersApplied && (
+        <button type="button" aria-label={`Clear book filters, ${filtersApplied}`} onClick={resetFilters}
+          className="self-start flex items-center gap-2 min-h-12 max-w-full text-sm font-medium rounded-2xl px-4 bg-accent/10 text-accent">
+          <span className="truncate">{filtersApplied}</span><X size={18} className="shrink-0" />
         </button>
-      </div>
+      )}
 
-      {activeTab === 'books' && !searchQuery.trim() && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                ['ALL', 'Whole Bible'],
-                ['OT', 'Old Testament'],
-                ['NT', 'New Testament'],
-              ] as [TestamentFilter, string][]
-            ).map(([key, label]) => {
-              const active = testamentFilter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setTestamentFilter(key);
-                    setSectionFilter('All');
-                  }}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'border-accent bg-accent/15 text-accent'
-                      : 'border-card-border bg-card text-secondary hover:text-primary'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setSectionFilter('All')}
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                sectionFilter === 'All'
-                  ? 'border-accent bg-accent/15 text-accent'
-                  : 'border-card-border bg-card text-secondary hover:text-primary'
-              }`}
-            >
-              All sections
-            </button>
-            {LIBRARY_SECTION_GROUPS.filter(
-              (group) => testamentFilter === 'ALL' || group.testament === testamentFilter,
-            ).map((group) => {
-              const active = sectionFilter === group.label;
-              return (
-                <button
-                  key={group.label}
-                  type="button"
-                  onClick={() => setSectionFilter(group.label)}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? 'border-accent bg-accent/15 text-accent'
-                      : 'border-card-border bg-card text-secondary hover:text-primary'
-                  }`}
-                >
-                  {group.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {activeTab === 'guides' && !resourceSections.length && (
+        <p role="status" className="text-secondary">No study guides found. Try another title or topic.</p>
       )}
 
       <div className="flex flex-col gap-8 pb-12">
@@ -2034,14 +1865,15 @@ export const Guides: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => toggleSection(group.label)}
-                      className="flex items-center justify-between border-b border-card-border pb-1.5 w-full text-left group hover:border-accent/50 transition-colors"
+                      aria-expanded={sectionFilter === 'All' ? !isGroupCollapsed : undefined}
+                      className="flex items-center min-h-12 justify-between border-b border-card-border pb-1.5 w-full text-left group hover:border-accent/50 transition-colors"
                     >
-                      <span className="flex items-center gap-2">
-                        <span className={`w-1.5 h-1.5 rounded-full ${division.color.bg}`} aria-hidden="true" />
-                        <span className={`text-[0.6875rem] font-bold uppercase tracking-widest ${division.color.text}`}>
+                      <span className="flex items-center flex-wrap gap-x-2">
+                        <span className={`size-[6px] rounded-full ${division.color.bg}`} aria-hidden="true" />
+                        <span className="text-sm font-semibold text-secondary">
                           {group.label}
                         </span>
-                        <span className="text-[0.625rem] text-muted font-medium">
+                        <span className="text-xs text-muted font-medium">
                           · {books.length} {books.length === 1 ? 'book' : 'books'}
                         </span>
                       </span>
@@ -2103,7 +1935,7 @@ export const Guides: React.FC = () => {
                   {/* Skipped when a section holds one group — the section heading has
                       already said what these are. */}
                   {group.label && section.groups.length > 1 && (
-                    <h3 className="text-[0.6875rem] uppercase tracking-[0.15em] font-bold text-muted/70 ml-1">
+                    <h3 className="text-xs uppercase tracking-[0.15em] font-bold text-muted/70 ml-1">
                       {group.label}
                     </h3>
                   )}

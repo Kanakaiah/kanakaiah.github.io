@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { ToastProvider } from './context/ToastContext';
 
 import { Dashboard } from './screens/Dashboard';
+import { Saved } from './screens/Saved';
 import { Practice } from './screens/Practice';
 import { Guides } from './screens/Guides';
 import { Retention } from './screens/Retention';
@@ -18,6 +19,7 @@ const App: React.FC = () => {
           <Routes>
             <Route path="/" element={<AppLayout />}>
               <Route index element={<Dashboard />} />
+              <Route path="saved" element={<Saved />} />
               <Route path="practice" element={<Practice />} />
               <Route path="lookup" element={<Lookup />} />
               {/* Where the app answers what it is actually for: not how much has been

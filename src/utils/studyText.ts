@@ -16,6 +16,7 @@ const ENTITY_MAP: Record<string, string> = {
 };
 
 function decodeBasicEntities(s: string): string {
+  if (!s.includes('&')) return s;
   if (typeof document !== 'undefined') {
     const decoder = document.createElement('textarea');
     decoder.innerHTML = s;
@@ -240,7 +241,21 @@ export function practicePassage(source: string): PracticePassageResult {
   };
 }
 
-/** Plain verse content for previews and memorization, without editorial headings or LSB Psalm titles. */
+/** In the bundled BSB a title normally ends with two or three spaces. Guard
+ * the opening words too, since verse text itself may contain those breaks
+ * (e.g. Psalm 104). A few short David titles have no distinct separator. */
+export function splitBsbPsalmTitle(text: string) {
+  if (/^(?:For the choirmaster|Of (?:David|Solomon)|(?:<i>)?A (?:Psalm|Maskil|Miktam|Shiggaion|song|prayer))/.test(text)) {
+    const boundary = text.search(/[.:!”]\s{2,}/);
+    const end = boundary >= 0 ? boundary + 1 : (text.match(/^(?:A Psalm of David\.|Of David\.)/)?.[0].length ?? 0);
+    if (end > 0 && text.slice(end).trim()) {
+      return { title: text.slice(0, end), verse: text.slice(end).trim() };
+    }
+  }
+  return { title: '', verse: text };
+}
+
+/** Plain verse content for previews and memorization, without editorial headings or Psalm titles. */
 export function memoryVerseText(
   raw: string,
   bookId?: string | number,
@@ -263,6 +278,9 @@ export function memoryVerseText(
     .trim();
 
   const isPsalms = bookId === 19 || String(bookId || '').toLowerCase().replace(/[^a-z]/g, '') === 'psalms' || String(bookId || '').toLowerCase() === 'psalm';
+  if (isPsalms && verse === 1 && version?.toUpperCase() === 'BSB') {
+    text = splitBsbPsalmTitle(text).verse;
+  }
   if (isPsalms && verse === 1 && String(version || '').toUpperCase() === 'LSB') {
     const titlePrefix = /^(?:For the choir director\.|Of David\.|A Maskil\.|A Psalm of David\.)\s*/;
     while (titlePrefix.test(text)) {

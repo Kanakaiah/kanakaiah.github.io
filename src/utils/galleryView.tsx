@@ -67,7 +67,31 @@ export function useGalleryColumns(
     [storageKey],
   );
 
-  return [columns, setColumns];
+  const allowTwo = useGallerySpace();
+  return [allowTwo ? columns : 1, setColumns];
+}
+
+// Match Android's 136sp minimum card width. Keep the user's preference
+// intact while the viewport is narrow or the system text size is large.
+function useGallerySpace() {
+  const query = '(min-width: calc(17rem + 48px))';
+  const [allowTwo, setAllowTwo] = useState(() => hasSpaceForTwo(query));
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setAllowTwo(hasSpaceForTwo(query));
+    media.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => {
+      media.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+  return allowTwo;
+}
+
+function hasSpaceForTwo(query: string) {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return window.matchMedia(query).matches && window.innerWidth >= 17 * rem + 48;
 }
 
 /**
@@ -93,43 +117,31 @@ export const GalleryLayoutToggle: React.FC<GalleryLayoutToggleProps> = ({
   onChange,
   className = '',
 }) => {
-  const effective: 1 | 2 = columns === 1 ? 1 : 2;
+  const allowTwo = useGallerySpace();
   return (
     <div
-      role="radiogroup"
+      role="group"
       aria-label="Gallery layout"
-      className={`inline-flex items-center p-1 rounded-full bg-card border border-card-border shrink-0 ${className}`}
+      className={`inline-flex items-center gap-[2px] p-[4px] rounded-full bg-card-elevated shrink-0 ${className}`}
     >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={effective === 1}
-        aria-label="One image per row"
-        title="One image per row"
-        onClick={() => onChange(1)}
-        className={`min-w-[38px] min-h-[36px] flex items-center justify-center rounded-l-full rounded-r-md transition-colors ${
-          effective === 1
-            ? 'bg-accent/15 text-accent border border-accent/40'
-            : 'text-secondary hover:text-primary border border-transparent'
-        }`}
-      >
-        <Rows2 className="w-4 h-4" />
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={effective === 2}
-        aria-label="Two images per row"
-        title="Two images per row"
-        onClick={() => onChange(2)}
-        className={`min-w-[38px] min-h-[36px] flex items-center justify-center rounded-r-full rounded-l-md transition-colors ${
-          effective === 2
-            ? 'bg-accent/15 text-accent border border-accent/40'
-            : 'text-secondary hover:text-primary border border-transparent'
-        }`}
-      >
-        <LayoutGrid className="w-4 h-4" />
-      </button>
+      {([1, 2] as const).map(count => {
+        const selected = count === (columns === 1 ? 1 : 2);
+        const label = count === 1 ? 'One image per row' : 'Two images per row';
+        const Icon = count === 1 ? Rows2 : LayoutGrid;
+        const unavailable = count === 2 && !allowTwo;
+        return (
+          <button
+            key={count} type="button" aria-pressed={selected}
+            aria-label={label} title={unavailable ? 'Two columns need more space or smaller text' : label}
+            disabled={unavailable} onClick={() => onChange(count)}
+            className={`size-[48px] flex items-center justify-center border transition-colors disabled:opacity-40
+              ${count === 1 ? 'rounded-l-full rounded-r-lg' : 'rounded-r-full rounded-l-lg'}
+              ${selected ? 'bg-accent/15 text-accent border-accent/50' : 'text-secondary hover:text-primary border-transparent'}`}
+          >
+            <Icon size={22} />
+          </button>
+        );
+      })}
     </div>
   );
 };

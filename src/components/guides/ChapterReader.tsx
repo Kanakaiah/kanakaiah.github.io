@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Plus, X, Copy, Trash2, BookOpen, RotateCw, Check, MoreVertical, Volume2, VolumeX, Sparkles } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Plus, X, Copy, Trash2, BookOpen, RotateCw, Check, MoreVertical, Volume2, VolumeX, Sparkles, Search, Headphones, Maximize, Square, Languages } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { readerFontFamilyCss, readerLineHeightMultiplier, bionicBoldLength, scriptureStyle } from './scriptureStyle';
+import { useReadingNavigation } from './useReadingNavigation';
+import { useFocusTrap } from '../../utils/useFocusTrap';
+import { localBook } from '../../utils/verseText';
+import { memoryVerseText, splitBsbPsalmTitle } from '../../utils/studyText';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { NT_BOOKS } from '../../data/ntBooks';
 import { OT_BOOKS } from '../../data/otBooks';
 import { CrossReferenceModal } from './CrossReferenceModal';
@@ -8,13 +14,15 @@ import { CommentaryModal, hasCommentaryForBook } from './StudyToolsSheet';
 import { ImmersedReader } from '../practice/ImmersedReader';
 import { ReviewGrades } from '../practice/PracticeFeedback';
 import { Modal } from '../ui/Modal';
-import { Switch } from '../ui/Switch';
+import { ReadingSettings } from './ReadingSettings';
+import { AddVerseSheet } from '../layout/AddVerseSheet';
+import { ChooseCollections } from '../dashboard/CollectionControls';
+import { formatVerseNumbers } from '../../utils/verseText';
 import { saveReaderPosition } from '../../utils/readerPosition';
 import {
   adjacentReadingChapter,
   mergeReadingWindow,
 } from '../../utils/readerContinuation';
-import { useKeepImmerseAwake } from '../../hooks/useWakeLock';
 import { getBookName } from '../../utils/localization';
 import {
   CrossReferenceIndex,
@@ -110,7 +118,7 @@ import { readerPath } from '../../utils/readerRoute';
 import { readingDisplay } from '../../data/readingPresets';
 
 interface Verse {
-  pk: number;
+  pk?: number | string;
   verse: number;
   text: string;
 }
@@ -142,18 +150,10 @@ function fetchChapterText(version: string, bollsId: number, chapter: number): Pr
 
   if (version.toUpperCase() === 'TELIRV' || version.toUpperCase() === 'TBSI' || version.toUpperCase() === 'BSB') {
     const vUpper = version.toUpperCase();
-    const folder = vUpper === 'TELIRV' ? 'telugu_irv' : vUpper === 'TBSI' ? 'tamil_bsi' : 'bsb';
-    const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
-    const url = `${base}/bible/${folder}/${bollsId}.json`;
-    
-    pending = fetch(url, { signal: controller.signal })
-      .then(res => {
-        if (!res.ok) throw new Error('Failed to fetch verse text from local static files.');
-        return res.json();
-      })
+    pending = localBook(vUpper, bollsId)
       .then(bookData => {
         const verses = bookData[chapter.toString()];
-        if (!verses) throw new Error('Invalid response structure or missing chapter.');
+        if (!verses?.length) throw new Error('This chapter is unavailable in the selected version.');
         chapterTextSettled.set(cacheKey, verses);
         return verses;
       })
@@ -165,6 +165,7 @@ function fetchChapterText(version: string, bollsId: number, chapter: number): Pr
         return res.json() as Promise<Verse[]>;
       })
       .then(data => {
+        if (!Array.isArray(data) || !data.length) throw new Error('This chapter is unavailable in the selected version.');
         chapterTextSettled.set(cacheKey, data);
         return data;
       })
@@ -195,51 +196,7 @@ function extractHeadings(verses: Verse[]): Record<number, string[]> {
   return byVerse;
 }
 
-const HEADING_CLASSES = 'mt-10 first-of-type:mt-0 mb-4 text-xs font-bold tracking-[0.14em] text-accent uppercase not-italic leading-snug break-words w-full block';
-
-function stripHtmlTags(raw: string): string {
-  return raw
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function readerFontFamilyCss(family?: UserSettings['fontFamily']): string {
-  if (family === 'system') return '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  if (family === 'merriweather' || family === 'serif') return "'Merriweather', Georgia, serif";
-  if (family === 'atkinson' || family === 'hyper') return "'Atkinson Hyperlegible', sans-serif";
-  if (family === 'mono') return "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-  return "'Inter', sans-serif";
-}
-
-function readerLineHeightMultiplier(spacing?: UserSettings['lineSpacing']): number {
-  if (spacing === 'tight' || spacing === 'compact') return 1.3;
-  if (spacing === 'roomy' || spacing === 'spacious') return 2.05;
-  if (spacing === 'relaxed') return 1.85;
-  return 1.65;
-}
-
-function bionicBoldLength(wordLength: number, intensity?: UserSettings['bionicIntensity']): number {
-  const ratio =
-    intensity === 'light' || intensity === 'low'
-      ? 0.35
-      : intensity === 'strong' || intensity === 'high'
-      ? 0.62
-      : 0.48;
-  return Math.min(wordLength, Math.max(1, Math.ceil(wordLength * ratio)));
-}
-
-const PREVIEW_PALETTE: Record<string, { bg: string; border: string; text: string }> = {
-  black: { bg: '#0c0b09', border: '#27231e', text: '#f5efe3' },
-  dark: { bg: '#191612', border: '#332d25', text: '#f3ede2' },
-  sepia: { bg: '#f4ecd8', border: '#d8ccb0', text: '#3a2c1c' },
-  white: { bg: '#ffffff', border: '#e5e0d8', text: '#1c1917' },
-};
+const HEADING_CLASSES = 'mt-8 mb-3 text-[0.95em] font-semibold text-accent not-italic leading-snug break-words w-full block';
 
 // Inline end-of-chapter recall card — flows at the foot of the chapter column so
 // finishing a chapter prompts anchor retrieval right above Next chapter without
@@ -380,6 +337,7 @@ function getMemorizedSetForChapter(
   ];
 
   savedVerses.forEach(v => {
+    if (v.translation?.toUpperCase() !== version.toUpperCase()) return;
     const normalizedRef = (v.ref || '').replace(/[–—]/g, '-').trim();
     for (const prefix of validPrefixes) {
       if (normalizedRef.startsWith(prefix)) {
@@ -408,6 +366,7 @@ function getMemorizedSetForChapter(
 
 function buildChapterHtml(params: {
   bookId: string;
+  version: string;
   chapter: number;
   verses: Verse[];
   borrowedHeadings: Record<number, string[]> | null;
@@ -488,7 +447,13 @@ function buildChapterHtml(params: {
     }
 
     let psalmTitle = '';
-    if (bookId === 'psalms' && v.verse === 1) {
+    if (bookId === 'psalms' && v.verse === 1 && params.version === 'BSB') {
+      const parts = splitBsbPsalmTitle(text);
+      if (parts.title && display.showSectionHeadings) {
+        psalmTitle = `<div class="text-sm font-medium text-secondary italic mb-2 leading-relaxed">${parts.title}</div>`;
+      }
+      text = parts.verse;
+    } else if (bookId === 'psalms' && v.verse === 1) {
       const titleMatch = text.match(/^([\s\S]*?[a-z]\.)([A-Z][\s\S]*)$/);
       if (titleMatch) {
         psalmTitle = `<div class="text-sm font-medium text-muted italic mb-2 tracking-wide leading-relaxed">${titleMatch[1]}</div>`;
@@ -499,7 +464,7 @@ function buildChapterHtml(params: {
     text = text.replace(/([a-z][.?!;:,])([A-Z])/g, '$1 $2');
     text = text.replace(/<S>\d+<\/S>/gi, '');
     text = text.replace(/<sup\b[^>]*>.*?<\/sup>/gi, '');
-    text = text.replace(/<i>(.*?)<\/i>/gi, '<span class="opacity-60 italic">$1</span>');
+    text = text.replace(/<i>(.*?)<\/i>/gi, '<span class="italic">$1</span>');
 
     if (settings.bionicReading) {
       text = text.replace(/([a-zA-Z\u00C0-\u024F]+)(?![^<]*>)/g, (word) => {
@@ -529,7 +494,7 @@ function buildChapterHtml(params: {
 
     let extraClass = '';
     if (v.verse === flashVerse) {
-      extraClass = 'bg-green-500/30 rounded px-1 -mx-1 transition-colors duration-1000';
+      extraClass = 'bg-accent/10 underline decoration-accent underline-offset-4 rounded px-1 -mx-1 transition-colors duration-1000';
     } else if (isSelected) {
       extraClass = 'bg-accent/20 text-primary underline decoration-accent underline-offset-4 decoration-2 rounded px-1 -mx-1';
     } else if (isSpeaking) {
@@ -541,19 +506,19 @@ function buildChapterHtml(params: {
     const pilcrowHtml = isParagraphStart && display.showParagraphMarks
       ? `<span class="text-accent/40 font-sans mr-0.5 select-none pointer-events-none">¶ </span>`
       : '';
-    const verseNumClass = isParagraphStart ? 'font-bold text-foreground' : 'font-normal text-muted';
+    const verseNumClass = isParagraphStart ? 'font-semibold text-accent' : 'font-medium text-secondary';
     const vid = toVerseIndex(bookId, chapter, v.verse);
     const hasCrossRefs = vid !== null && !!crossRefIndex?.hasConnections(vid, 4);
     const crossRefMarker = hasCrossRefs && display.showCrossRefMarkers
-      ? `<sup class="xref-marker text-[0.5em] text-accent/70 hover:text-accent ml-0.5 cursor-pointer align-super transition-colors" data-xref-book="${bookId}" data-xref-chapter="${chapter}" data-xref-verse="${v.verse}" role="button" tabindex="0" aria-label="Cross references for verse ${v.verse}">✻</sup>`
+      ? `<sup class="xref-marker text-[0.65em] text-accent hover:text-accent ml-0.5 cursor-pointer align-super transition-colors" data-xref-book="${bookId}" data-xref-chapter="${chapter}" data-xref-verse="${v.verse}" role="button" tabindex="0" aria-label="Cross references for verse ${v.verse}">✻</sup>`
       : '';
     const verseNumHtml = display.showVerseNumbers
-      ? `<sup class="text-[0.55em] ${verseNumClass} ml-0.5 mr-1.5 relative -top-[0.4em] select-none pointer-events-none">${v.verse}</sup>`
+      ? `<sup aria-hidden="true" class="text-[0.65em] ${verseNumClass} ml-0.5 mr-1.5 relative -top-[0.4em] select-none pointer-events-none">${v.verse}</sup>`
       : '';
 
     const bookNum = ALL_BOOKS.findIndex(b => b.id === bookId) + 1;
     const ariaLabel = `Verse ${v.verse}${isSelected ? ', selected' : ''}${inLibrary ? ', in your library' : ''}`;
-    html += `<span class="inline verse-span cursor-pointer transition-colors rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 ${extraClass}" data-verse-book="${bookId}" data-verse-chapter="${chapter}" data-verse="${v.verse}" data-verse-ref="${bookNum}-${chapter}-${v.verse}" tabindex="0" role="button" aria-pressed="${isSelected}" aria-label="${ariaLabel}">${pilcrowHtml}${verseNumHtml}<span class="inline pointer-events-none">${text}</span>${crossRefMarker} </span>`;
+    html += `<span class="inline verse-span cursor-pointer transition-colors rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 ${extraClass}" data-verse-book="${bookId}" data-verse-chapter="${chapter}" data-verse="${v.verse}" data-verse-ref="${bookNum}-${chapter}-${v.verse}" tabindex="0" role="button" aria-pressed="${isSelected}"><span class="sr-only">${ariaLabel}. </span>${pilcrowHtml}${verseNumHtml}<span class="inline pointer-events-none">${text}</span></span>${crossRefMarker} `;
   });
 
   return html;
@@ -577,10 +542,13 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const navigate = useNavigate();
 
   const { state, dispatch } = useApp();
-  const bibleVersion = state.settings.bibleVersion || 'LSB';
+  const { route } = useReadingNavigation();
+  const location = useLocation();
+  const override = TRANSLATION_OPTIONS.find(opt => opt.value === route?.readerVersion);
+  const bibleVersion = override?.value || state.settings.bibleVersion || 'LSB';
+  const versionLabel = BIBLE_VERSION_LABELS[bibleVersion] || bibleVersion;
   const continueChapters = state.settings.continueChapters !== false;
   const { showToast } = useToast();
-  const [keepImmerseAwake, setKeepImmerseAwake] = useKeepImmerseAwake();
 
   const [activeStreamPos, setActiveStreamPos] = useState<{ bookId: string; chapter: number; verse: number }>({
     bookId,
@@ -592,6 +560,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const activeChapterNum = activeStreamPos.chapter;
   const activeBookObj = useMemo(() => ALL_BOOKS.find(b => b.id === activeBookId) || null, [activeBookId]);
   const activeBookTitle = activeBookObj?.name || bookTitle;
+  const reference = getBookName(activeBookId, activeBookTitle, bibleVersion) + ' ' + activeChapterNum;
 
   const activeWindowEntry = useMemo(
     () => chapterWindow.find(c => c.bookId === activeBookId && c.chapter === activeChapterNum) || null,
@@ -616,8 +585,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   }, [continueChapters, bibleVersion, activeStreamPos]);
 
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
-  const [isAddingGroup, setIsAddingGroup] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
+  const [choosingCollections, setChoosingCollections] = useState(false);
 
   const [showOptions, setShowOptions] = useState(false);
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
@@ -630,7 +598,6 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const followAudioRef = useRef(true);
   const speechIdRef = useRef(0);
 
-  const [advancedReadingOptionsOpen, setAdvancedReadingOptionsOpen] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
 
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
@@ -644,6 +611,9 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const [startLearningNow, setStartLearningNow] = useState(true);
   const [showNavigator, setShowNavigator] = useState(false);
   const [showVersionPicker, setShowVersionPicker] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const menuRef = useFocusTrap<HTMLDivElement>(showOverflowMenu);
+  const navigatorRef = useFocusTrap<HTMLDivElement>(showNavigator && !showVersionPicker);
   const [navigatorBook, setNavigatorBook] = useState(bookId);
   const chapterGridRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -661,8 +631,8 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
 
   const goToChapter = useCallback((targetBookId: string, targetChapter: number, replace = false) => {
     const path = readerPath(targetBookId, targetChapter);
-    if (path) navigate(path, { replace });
-  }, [navigate]);
+    if (path) navigate(path, { replace: replace || !!route?.returnTo, state: location.state });
+  }, [navigate, route?.returnTo, location.state]);
 
   const stopChapterSpeech = useCallback(() => {
     speechIdRef.current += 1;
@@ -686,8 +656,10 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   }, [stopChapterSpeech]);
 
   useEffect(() => {
-    saveReaderPosition(activeBookId, activeChapterNum, activeStreamPos.verse);
-  }, [activeBookId, activeChapterNum, activeStreamPos.verse]);
+    if (activeWindowEntry?.verses.some(v => v.verse === activeStreamPos.verse)) {
+      saveReaderPosition(activeBookId, activeChapterNum, activeStreamPos.verse);
+    }
+  }, [activeBookId, activeChapterNum, activeStreamPos.verse, activeWindowEntry]);
 
   useEffect(() => {
     setShowOptions(false);
@@ -727,7 +699,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
       return targetVerses.map((v) => ({
         id: `${targetBookId}-${targetChapter}-${v.verse}`,
         ref: `${localizedBook} ${targetChapter}:${v.verse}`,
-        text: stripHtmlTags(v.text),
+        text: memoryVerseText(v.text, targetBookId, v.verse, bibleVersion),
         translation: bibleVersion,
         addedDate: nowIso,
         status: 'learning',
@@ -817,7 +789,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         }
 
         const item = queueVerses[pos];
-        const plain = stripHtmlTags(item.text);
+        const plain = memoryVerseText(item.text, queueBookId, item.verse, bibleVersionRef.current);
         if (!plain.trim()) {
           speakAt(pos + 1, queueBookId, queueChapter, queueVerses);
           return;
@@ -844,14 +816,18 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
 
         const utterance = new SpeechSynthesisUtterance(plain);
         utterance.rate = 0.95;
+        utterance.lang = bibleVersionRef.current === 'TELIRV' ? 'te-IN' : bibleVersionRef.current === 'TBSI' ? 'ta-IN' : 'en-US';
         utterance.onend = () => {
           if (speechIdRef.current !== mySpeechId) return;
           speakAt(pos + 1, queueBookId, queueChapter, queueVerses);
         };
-        utterance.onerror = () => {
+        utterance.onerror = (event) => {
           if (speechIdRef.current === mySpeechId) {
             setIsSpeakingChapter(false);
             setActiveTtsVerse(null);
+            if (event.error !== 'canceled' && event.error !== 'interrupted') {
+              showToast('Could not play this passage. Check your device’s voice settings or continue reading.', 'error');
+            }
           }
         };
         window.speechSynthesis.speak(utterance);
@@ -903,15 +879,6 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     speakChapterQueue,
   ]);
   
-  const handleCreateGroup = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newGroupName.trim()) return;
-    const newTopic = { id: crypto.randomUUID(), name: newGroupName.trim() };
-    dispatch({ type: 'ADD_TOPIC', payload: newTopic });
-    setSelectedTopicIds(prev => (prev.includes(newTopic.id) ? prev : [...prev, newTopic.id]));
-    setNewGroupName('');
-    setIsAddingGroup(false);
-  };
   // For the navigator's book list — same theme-word/division/mastery treatment as
   // the Bible index modal (Guides.tsx), so the two most-seen book lists in the app
   // read the same way instead of one carrying mnemonic context and the other not.
@@ -1005,6 +972,17 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const headerRef = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const scrollAnchorSnapshotRef = useRef<{ key: string; top: number; prevFirstKey: string } | null>(null);
+
+  useEffect(() => {
+    if (!showOverflowMenu && !showNavigator) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || showVersionPicker) return;
+      if (showOverflowMenu) setShowOverflowMenu(false);
+      else setShowNavigator(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [showOverflowMenu, showNavigator, showVersionPicker]);
 
   const revealChrome = useCallback(() => setChromeVisible(true), []);
   const toggleChrome = useCallback(() => setChromeVisible(v => !v), []);
@@ -1149,7 +1127,9 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         break;
       }
     }
-    if (hitSpan) {
+    // Centered verse jumps and speech already set the exact position. Don't
+    // replace it with an earlier verse near the top as the viewport scrolls.
+    if (hitSpan && performance.now() > programmaticScrollUntilRef.current) {
       const hBook = hitSpan.getAttribute('data-verse-book');
       const hCh = parseInt(hitSpan.getAttribute('data-verse-chapter') || '', 10);
       const hVerse = parseInt(hitSpan.getAttribute('data-verse') || '', 10);
@@ -1193,37 +1173,26 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const currentBook = bookIndex !== -1 ? ALL_BOOKS[bookIndex] : null;
 
   let prevLabel: string | null = null;
-  let prevAbbrLabel: string | null = null;
   let nextLabel: string | null = null;
-  let nextAbbrLabel: string | null = null;
-
-  const getAbbr = (name: string) => {
-    if (state.settings.bibleVersion === 'TELIRV' || state.settings.bibleVersion === 'TBSI') return name;
-    if (name.length <= 4) return name;
-    if (name.startsWith('1 ') || name.startsWith('2 ') || name.startsWith('3 ')) {
-      return name.substring(0, 5).replace(' ', '');
-    }
-    return name.substring(0, 3);
-  };
 
   if (currentBook) {
     if (activeChapterNum > 1) {
       const anchorPrefix = neighborAnchors.prev ? `${neighborAnchors.prev} · ` : '';
-      prevLabel = `${anchorPrefix}${getBookName(activeBookId, activeBookTitle, state.settings.bibleVersion)} ${activeChapterNum - 1}`;
-      prevAbbrLabel = neighborAnchors.prev ? `${neighborAnchors.prev} ${activeChapterNum - 1}` : `${getAbbr(getBookName(activeBookId, activeBookTitle, state.settings.bibleVersion))} ${activeChapterNum - 1}`;
+      prevLabel = `${anchorPrefix}${getBookName(activeBookId, activeBookTitle, bibleVersion)} ${activeChapterNum - 1}`;
+
     } else if (bookIndex > 0) {
       const prev = ALL_BOOKS[bookIndex - 1];
-      prevLabel = `${getBookName(prev.id, prev.name, state.settings.bibleVersion)} ${prev.chapters}`;
-      prevAbbrLabel = `${getAbbr(getBookName(prev.id, prev.name, state.settings.bibleVersion))} ${prev.chapters}`;
+      prevLabel = `${getBookName(prev.id, prev.name, bibleVersion)} ${prev.chapters}`;
+
     }
 
     if (activeChapterNum < currentBook.chapters) {
       const anchorSuffix = neighborAnchors.next ? ` · ${neighborAnchors.next}` : '';
-      nextLabel = `${getBookName(activeBookId, activeBookTitle, state.settings.bibleVersion)} ${activeChapterNum + 1}${anchorSuffix}`;
-      nextAbbrLabel = neighborAnchors.next ? `${activeChapterNum + 1} ${neighborAnchors.next}` : `${getAbbr(getBookName(activeBookId, activeBookTitle, state.settings.bibleVersion))} ${activeChapterNum + 1}`;
+      nextLabel = `${getBookName(activeBookId, activeBookTitle, bibleVersion)} ${activeChapterNum + 1}${anchorSuffix}`;
+
     } else if (bookIndex < ALL_BOOKS.length - 1) {
-      nextLabel = `${getBookName(ALL_BOOKS[bookIndex + 1].id, ALL_BOOKS[bookIndex + 1].name, state.settings.bibleVersion)} 1`;
-      nextAbbrLabel = `${getAbbr(getBookName(ALL_BOOKS[bookIndex + 1].id, ALL_BOOKS[bookIndex + 1].name, state.settings.bibleVersion))} 1`;
+      nextLabel = `${getBookName(ALL_BOOKS[bookIndex + 1].id, ALL_BOOKS[bookIndex + 1].name, bibleVersion)} 1`;
+
     }
   }
 
@@ -1253,6 +1222,8 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   // otherwise swiping inside e.g. the chapter navigator silently changes the chapter underneath it.
   const isOverlayOpen =
     showOptions ||
+    confirmRemoval ||
+    showVersionPicker ||
     showOverflowMenu ||
     showCommentaryModal ||
     immerseChapterOpen ||
@@ -1426,10 +1397,10 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
       chapterWindow.some(c => c.bookId === pendingHighlight.book && c.chapter === pendingHighlight.chapter);
     if (!isLoadedInWindow) return;
 
-    consumedHighlightRef.current = pendingHighlight;
     const targetFlash = pendingHighlight;
 
     const timeoutId = setTimeout(() => {
+      consumedHighlightRef.current = targetFlash;
       setFlashVerse(targetFlash);
       setTimeout(
         () =>
@@ -1453,9 +1424,15 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
       flashVerse.verse === 0
         ? `[data-chapter-key="${flashVerse.book}:${flashVerse.chapter}"] .verse-span, .verse-span, .alpha-verse-span`
         : `[data-verse-book="${flashVerse.book}"][data-verse-chapter="${flashVerse.chapter}"][data-verse="${flashVerse.verse}"]`;
-    const el = document.querySelector(selector);
-    el?.scrollIntoView({ behavior: 'smooth', block: flashVerse.verse === 0 ? 'start' : 'center' });
-  }, [flashVerse]);
+    const el = scrollContainerRef.current?.querySelector(selector);
+    if (!el) {
+      showToast('This verse is unavailable in the selected version.', 'error');
+      return;
+    }
+    programmaticScrollUntilRef.current = performance.now() + 700;
+    setActiveStreamPos({ bookId: flashVerse.book, chapter: flashVerse.chapter, verse: flashVerse.verse || 1 });
+    el.scrollIntoView({ behavior: 'instant', block: flashVerse.verse === 0 ? 'start' : 'center' });
+  }, [flashVerse, showToast]);
 
   const memorizedVerses = useMemo(
     () => getMemorizedSetForChapter(state.verses, selectionScope.bookId, selectionScope.chapter, bibleVersion),
@@ -1516,6 +1493,11 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
   const handleVerseKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const target = e.target as HTMLElement;
+    if (target.closest('.xref-marker')) {
+      e.preventDefault();
+      target.click();
+      return;
+    }
     const verseSpan = target.closest('.verse-span');
     if (verseSpan) {
       e.preventDefault();
@@ -1526,7 +1508,13 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     }
   };
 
+  const selectedText = [...selectedVerses].sort((a, b) => a - b).map(n =>
+    memoryVerseText(selectionChapterVerses.find(v => v.verse === n)?.text || '', selectionScope.bookId, n, bibleVersion)
+  ).join(' ');
+  const selectedRef = selectionEnglishBookTitle + ' ' + selectionScope.chapter + ':' + formatVerseNumbers(selectedVerses);
+
   const handleAddClick = () => {
+    setSelectedTopicIds([]);
     setAsOnePassage(true);
     setMemoryHookText('');
     setStartLearningNow(true);
@@ -1541,20 +1529,21 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     const selCh = selectionScope.chapter;
     const selBook = selectionEnglishBookTitle;
 
+    if (selectedVerses.some(n => {
+      const text = selectionChapterVerses.find(v => v.verse === n)?.text;
+      return !text || !memoryVerseText(text, selectionScope.bookId, n, bibleVersion);
+    })) {
+      showToast('Some selected verses are unavailable in this version. Nothing was saved.', 'error');
+      return;
+    }
     if (mode === 'individual') {
       selectedVerses.forEach(verseNum => {
         const v = selectionChapterVerses.find(x => x.verse === verseNum);
         if (v) {
-          const cleanText = v.text
-            .replace(/<b>.*?<\/b>/gi, '')
-            .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<[^>]+>/g, '')
-            .replace(/([a-z][.?!;:,])([A-Z])/g, '$1 $2')
-            .replace(/[ \t]+/g, ' ')
-            .trim();
+          const cleanText = memoryVerseText(v.text, selectionScope.bookId, verseNum, bibleVersion);
           const ref = `${selBook} ${selCh}:${verseNum}`;
 
-          if (state.verses.some(verse => verse.ref === ref)) {
+          if (state.verses.some(verse => verse.ref === ref && verse.translation === bibleVersion)) {
             skippedCount++;
             return;
           }
@@ -1600,15 +1589,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         group.forEach(verseNum => {
           const v = selectionChapterVerses.find(x => x.verse === verseNum);
           if (v) {
-            textParts.push(
-              v.text
-                .replace(/<b>.*?<\/b>/gi, '')
-                .replace(/<br\s*\/?>/gi, '\n')
-                .replace(/<[^>]+>/g, '')
-                .replace(/([a-z][.?!;:,])([A-Z])/g, '$1 $2')
-                .replace(/[ \t]+/g, ' ')
-                .trim()
-            );
+            textParts.push(memoryVerseText(v.text, selectionScope.bookId, verseNum, bibleVersion));
           }
         });
 
@@ -1616,7 +1597,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         const refStr = group.length === 1 ? `${group[0]}` : `${group[0]}-${group[group.length - 1]}`;
         const ref = `${selBook} ${selCh}:${refStr}`;
 
-        if (state.verses.some(verse => verse.ref === ref)) {
+        if (state.verses.some(verse => verse.ref === ref && verse.translation === bibleVersion)) {
           skippedCount++;
           return;
         }
@@ -1642,13 +1623,8 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     }
 
     const actionObj = {
-      label: 'Go to Library',
-      onClick: () => {
-        setTimeout(() => {
-          onClose();
-          navigate(`/?search=${encodeURIComponent(selBook + ' ' + selCh + ':')}`);
-        }, 300);
-      }
+      label: 'View Saved',
+      onClick: () => navigate('/saved?search=' + encodeURIComponent(selBook + ' ' + selCh + ':')),
     };
 
     if (addedCount > 0 && skippedCount > 0) {
@@ -1667,7 +1643,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     const prefix = `${selectionEnglishBookTitle} ${selectionScope.chapter}:`;
 
     const versesToDelete = state.verses.filter(v => {
-      if (!v.ref.startsWith(prefix)) return false;
+      if (v.translation !== bibleVersion || !v.ref.startsWith(prefix)) return false;
       const versePart = v.ref.substring(prefix.length);
       const memSet = new Set<number>();
       if (versePart.includes('-')) {
@@ -1702,13 +1678,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     sorted.forEach(verseNum => {
       const v = selectionChapterVerses.find(x => x.verse === verseNum);
       if (v) {
-        const plainText = v.text
-          .replace(/<b>.*?<\/b>/gi, '')
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<[^>]+>/g, '')
-          .replace(/([a-z][.?!;:,])([A-Z])/g, '$1 $2')
-          .replace(/[ \t]+/g, ' ')
-          .trim();
+        const plainText = memoryVerseText(v.text, selectionScope.bookId, verseNum, bibleVersion);
         textParts.push(plainText);
       }
     });
@@ -1771,9 +1741,10 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
 
       out[entry.key] = buildChapterHtml({
         bookId: entry.bookId,
+        version: bibleVersion,
         chapter: entry.chapter,
         verses: entry.verses,
-        borrowedHeadings: entryHeadings,
+        borrowedHeadings: bibleVersion === 'TELIRV' || bibleVersion === 'TBSI' ? null : entryHeadings,
         selectedVerses: entrySelected,
         memorizedVerses: entryMemorized,
         flashVerse: entryFlash,
@@ -1802,6 +1773,21 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
     paragraphBreaks,
   ]);
 
+  const openImmerse = () => {
+    setShowOverflowMenu(false);
+    if (!chapterMemoryVerses.length) return;
+    const target = selectedVerses.length ? Math.min(...selectedVerses) : activeStreamPos.verse;
+    setImmerseVerseIdx(Math.max(0, activeVerses.findIndex(v => v.verse >= target)));
+    setImmerseChapterOpen(true);
+  };
+
+  const openSearch = () => {
+    // Make the position in a continuous stream the history entry beneath Search.
+    const here = readerPath(activeBookId, activeChapterNum, activeStreamPos.verse) || location.pathname;
+    if (here !== location.pathname) navigate(here, { replace: true, state: location.state });
+    navigate('/lookup?t=' + encodeURIComponent(bibleVersion), { state: { returnTo: here, popOnReturn: true } });
+  };
+
   const hasRefs = !crossRefIndex || selectedVerses.some(v => {
     const vid = toVerseIndex(selectionScope.bookId, selectionScope.chapter, v);
     return vid !== null && crossRefIndex.hasConnections(vid, -Infinity);
@@ -1815,96 +1801,50 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Reading Progress Bar */}
-      <div
-        className="reading-progress"
-        style={{ width: `${scrollProgress}%` }}
-      />
-
-      {/* Fixed header — tap-to-toggle chrome, same trigger as the bottom nav below */}
       <div
         ref={headerRef}
-        className={`absolute top-0 left-0 right-0 z-30 bg-background border-b border-card-border/60 transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${chromeVisible ? 'translate-y-0' : '-translate-y-full'} px-4 sm:px-8`}
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        inert={!chromeVisible}
+        className={`absolute top-0 left-0 right-0 z-30 bg-background border-b border-card-border/60 transition-transform duration-200 ${chromeVisible ? 'translate-y-0' : '-translate-y-full'} px-1`}
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="max-w-2xl mx-auto w-full pb-3 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-w-[40px] min-h-[40px] -ml-1.5 rounded-full flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
-            title="Go back"
-            aria-label="Go back"
-          >
-            <ArrowLeft className="w-5 h-5 sm:w-6 sm:h-6 text-secondary" />
+        <div className="@container max-w-3xl mx-auto w-full flex items-center py-1 gap-0.5">
+          <button type="button" onClick={onClose} className="size-[48px] shrink-0 rounded-full grid place-items-center text-primary hover:bg-card-hover" title="Go back" aria-label="Go back">
+            <ArrowLeft size={23} />
           </button>
-
-          <div className="flex-1 min-w-0 flex flex-col items-center justify-center">
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 max-w-full min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setNavigatorBook(activeBookId);
-                  setShowNavigator(true);
-                }}
-                className="min-w-0 truncate text-xl sm:text-3xl font-bold tracking-tight text-primary font-heading hover:text-accent transition-colors"
-                title="Jump to book or chapter"
-              >
-                {getBookName(activeBookId, activeBookTitle, state.settings.bibleVersion)} {activeChapterNum}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOverflowMenu(false);
-                  setShowOptions(false);
-                  setShowVersionPicker((v) => !v);
-                }}
-                className="shrink-0 inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-bold tracking-wider uppercase px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full transition-colors text-accent bg-accent/10 border border-accent/25 hover:bg-accent/20"
-                title="Change Bible version"
-                aria-label={`Bible version ${BIBLE_VERSION_LABELS[bibleVersion] || bibleVersion}. Tap to change.`}
-              >
-                <span>{BIBLE_VERSION_LABELS[bibleVersion] || bibleVersion}</span>
-                <ChevronDown className="w-3 h-3 shrink-0" />
-              </button>
-            </div>
-            {chapterRecord && chapterRecord.readCount > 0 && (
-              <p className="text-[11px] text-muted mt-0.5 tabular-nums truncate max-w-full">
-                Read {chapterRecord.readCount} time{chapterRecord.readCount === 1 ? '' : 's'}
-                {chapterRecord.lastReadDate ? ` · last ${formatShortDate(chapterRecord.lastReadDate)}` : ''}
-              </p>
-            )}
-          </div>
-
-          <div className="shrink-0 flex items-center gap-1.5">
+          <button
+            type="button" onClick={() => { setNavigatorBook(activeBookId); setShowNavigator(true); }}
+            className="flex-1 min-w-0 flex items-center justify-center min-h-[48px] px-1 gap-1 text-base font-semibold text-accent rounded-2xl hover:bg-card-hover"
+            aria-haspopup="dialog" title="Jump to book or chapter" aria-label={`Change chapter, ${reference}`}
+          >
+            <span className="leading-snug [overflow-wrap:anywhere]" aria-live="polite">{reference}</span>
+            <ChevronDown className="shrink-0 hidden @min-[17rem]:inline" size={18} />
+          </button>
+          <button
+            type="button" onClick={() => { setShowOverflowMenu(false); setShowOptions(false); setShowVersionPicker(true); }}
+            className="shrink-0 inline-flex justify-center items-center min-h-[48px] min-w-[48px] gap-0.5 px-[8px] sm:px-3 rounded-full text-sm font-semibold text-accent bg-accent/10 hover:bg-accent/20"
+            title="Change Bible version" aria-haspopup="dialog" aria-label={`Bible version ${versionLabel}. Tap to change.`}
+          >
+            <Languages className="@min-[21rem]:hidden" size={21} />
+            <span className="hidden @min-[21rem]:inline">{bibleVersion === 'TELIRV' ? 'IRV' : bibleVersion === 'TBSI' ? 'TBSI' : versionLabel}</span>
+            <ChevronDown className="hidden @min-[23rem]:inline shrink-0" size={16} />
+          </button>
+          <div className="shrink-0 flex items-center">
             <button
               type="button"
-              onClick={() => {
-                setShowOverflowMenu(false);
-                setShowVersionPicker(false);
-                setShowOptions((v) => !v);
-              }}
-              className={`min-w-[40px] min-h-[40px] rounded-full border border-card-border flex items-center justify-center font-bold text-sm transition-colors ${showOptions ? 'bg-accent/20 border-accent text-accent' : 'bg-card text-accent hover:border-accent'}`}
-              title="Reading Settings"
-              aria-label="Reading settings"
+              onClick={() => { setShowOverflowMenu(false); setShowVersionPicker(false); setShowOptions(true); }}
+              className="size-[48px] rounded-full flex items-center justify-center text-primary font-medium text-[min(1.125rem,26px)] hover:bg-card-hover"
+              title="Reading settings" aria-label="Reading settings" aria-haspopup="dialog"
             >
               Aa
             </button>
-
             <div className="relative">
               <button
-                type="button"
-                onClick={() => {
-                  setShowOptions(false);
-                  setShowVersionPicker(false);
-                  setShowOverflowMenu((v) => !v);
-                }}
-                aria-label="Reader actions"
-                aria-haspopup="menu"
-                aria-expanded={showOverflowMenu}
-                className={`min-w-[40px] min-h-[40px] rounded-full border border-card-border flex items-center justify-center transition-colors ${showOverflowMenu ? 'bg-accent/20 border-accent text-accent' : 'bg-card text-secondary hover:text-primary hover:border-accent/50'}`}
+                type="button" onClick={() => { setShowOptions(false); setShowVersionPicker(false); setShowOverflowMenu(v => !v); }}
+                aria-label="Reader actions" aria-haspopup="menu" aria-expanded={showOverflowMenu}
+                className={`size-[48px] rounded-full grid place-items-center transition-colors ${showOverflowMenu ? 'bg-accent/15 text-accent' : 'text-primary hover:bg-card-hover'}`}
               >
-                <MoreVertical className="w-4 h-4" />
+                <MoreVertical size={22} />
               </button>
-
               {showOverflowMenu && (
                 <>
                   <div
@@ -1913,8 +1853,8 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                     onTouchStart={() => setShowOverflowMenu(false)}
                   />
                   <div
-                    role="menu"
-                    className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-card-border bg-card shadow-xl z-50 p-1.5 flex flex-col gap-0.5 animate-[fadeScaleIn_0.12s_ease-out]"
+                    ref={menuRef} role="menu" aria-label="Reader actions"
+                    className="absolute right-0 top-full mt-1 w-56 max-w-[calc(100vw-1rem)] max-h-[65dvh] overflow-y-auto [&>button]:min-h-12 rounded-2xl border border-card-border bg-card shadow-xl z-50 p-1.5 flex flex-col gap-0.5 animate-[fadeScaleIn_0.12s_ease-out]"
                   >
                     <button
                       type="button"
@@ -1936,20 +1876,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => {
-                        setShowOverflowMenu(false);
-                        if (chapterMemoryVerses.length > 0) {
-                          const targetVerse = selectedVerses.length > 0
-                            ? Math.min(...selectedVerses)
-                            : activeStreamPos.verse;
-                          const startIdx = Math.max(
-                            0,
-                            activeVerses.findIndex(v => v.verse >= targetVerse)
-                          );
-                          setImmerseVerseIdx(startIdx);
-                          setImmerseChapterOpen(true);
-                        }
-                      }}
+                      onClick={openImmerse}
                       disabled={chapterMemoryVerses.length === 0}
                       className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-primary hover:bg-card-hover disabled:opacity-40 transition-colors"
                     >
@@ -1957,6 +1884,10 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                       <span>Immerse Reading</span>
                     </button>
 
+                    <button type="button" role="menuitem" onClick={openSearch}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-primary hover:bg-card-hover">
+                      <Search className="w-4 h-4 text-accent" /> Search Scripture
+                    </button>
                     {hasCommentaryForBook(activeBookId) && (
                       <button
                         type="button"
@@ -1984,6 +1915,12 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                       <ChevronUp className="w-4 h-4" />
                       <span>Hide controls</span>
                     </button>
+                    {chapterRecord && chapterRecord.readCount > 0 && (
+                      <p className="text-xs text-secondary border-t border-card-border mt-1 px-3 py-2 tabular-nums">
+                        Read {chapterRecord.readCount} time{chapterRecord.readCount === 1 ? '' : 's'}
+                        {chapterRecord.lastReadDate ? ' · last ' + formatShortDate(chapterRecord.lastReadDate) : ''}
+                      </p>
+                    )}
                   </div>
                 </>
               )}
@@ -1992,359 +1929,13 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         </div>
       </div>
 
-      {/* Redesigned Reading settings Bottom Sheet */}
-      <Modal
-        isOpen={showOptions}
-        onClose={() => setShowOptions(false)}
-        variant="sheet"
-        size="md"
-        title="Reading settings"
-        subtitle="These settings apply to reading and Immerse. The palette also changes the app theme."
-      >
-        <div className="flex flex-col gap-5 p-5">
-          {/* Live Preview Card */}
-          {(() => {
-            const palette = PREVIEW_PALETTE[state.theme || 'black'] || PREVIEW_PALETTE.black;
-            const sampleWords = ['Sample', 'text', 'stands', 'in', 'for', 'scripture', 'so', 'the', 'layout', 'can', 'be', 'judged.'];
-            return (
-              <div
-                className="rounded-2xl border p-4 transition-all"
-                style={{
-                  backgroundColor: palette.bg,
-                  borderColor: palette.border,
-                  color: palette.text,
-                  fontSize: `${Math.round(16 * (state.settings.fontSize || 1))}px`,
-                  lineHeight: readerLineHeightMultiplier(state.settings.lineSpacing),
-                  fontFamily: readerFontFamilyCss(state.settings.fontFamily),
-                }}
-              >
-                {state.settings.showVerseNumbers !== false && (
-                  <sup className="text-accent text-[0.65em] font-bold mr-1.5 align-super">12</sup>
-                )}
-                {sampleWords.map((word, idx) => {
-                  const cut = state.settings.bionicReading
-                    ? bionicBoldLength(word.length, state.settings.bionicIntensity)
-                    : 0;
-                  return (
-                    <React.Fragment key={idx}>
-                      {idx > 0 && ' '}
-                      {cut > 0 ? (
-                        <>
-                          <strong className="font-bold">{word.slice(0, cut)}</strong>
-                          {word.slice(cut)}
-                        </>
-                      ) : (
-                        word
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            );
-          })()}
-
-          {/* Scripture text size */}
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-bold text-primary">Scripture text size</span>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { label: 'Small', value: 0.88 },
-                { label: 'Default', value: 1.0 },
-                { label: 'Large', value: 1.15 },
-                { label: 'Extra Large', value: 1.3 },
-                { label: 'Huge', value: 1.5 },
-              ].map((size) => {
-                const current = state.settings.fontSize || 1.0;
-                const isSelected = Math.abs(current - size.value) < 0.05;
-                return (
-                  <button
-                    key={size.label}
-                    type="button"
-                    onClick={() => dispatch({ type: 'UPDATE_SETTINGS', payload: { fontSize: size.value } })}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'border-accent bg-accent text-on-accent'
-                        : 'border-card-border bg-card-elevated text-secondary hover:text-primary'
-                    }`}
-                  >
-                    {size.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-muted">Interface text size follows your device settings.</p>
-          </div>
-
-          {/* Typeface */}
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-bold text-primary">Typeface</span>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'inter', label: 'Inter' },
-                { id: 'merriweather', label: 'Merriweather' },
-                { id: 'atkinson', label: 'Atkinson' },
-                { id: 'mono', label: 'Monospace' },
-                { id: 'system', label: 'System' },
-              ].map((f) => {
-                const isSelected = (state.settings.fontFamily || 'inter') === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => dispatch({ type: 'UPDATE_SETTINGS', payload: { fontFamily: f.id as UserSettings['fontFamily'] } })}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'border-accent bg-accent text-on-accent'
-                        : 'border-card-border bg-card-elevated text-secondary hover:text-primary'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Line spacing */}
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-bold text-primary">Line spacing</span>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'tight', label: 'Tight' },
-                { id: 'normal', label: 'Normal' },
-                { id: 'roomy', label: 'Roomy' },
-              ].map((spacing) => {
-                const isSelected = (state.settings.lineSpacing || 'normal') === spacing.id;
-                return (
-                  <button
-                    key={spacing.id}
-                    type="button"
-                    onClick={() => dispatch({ type: 'UPDATE_SETTINGS', payload: { lineSpacing: spacing.id as UserSettings['lineSpacing'] } })}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'border-accent bg-accent text-on-accent'
-                        : 'border-card-border bg-card-elevated text-secondary hover:text-primary'
-                    }`}
-                  >
-                    {spacing.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Palette */}
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-bold text-primary">Palette</span>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'black', label: 'Midnight' },
-                { id: 'dark', label: 'Walnut' },
-                { id: 'sepia', label: 'Sepia' },
-                { id: 'white', label: 'Paper' },
-              ].map((t) => {
-                const isSelected = (state.theme || 'black') === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => dispatch({ type: 'SET_THEME', payload: t.id as 'black' | 'dark' | 'sepia' | 'white' })}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'border-accent bg-accent text-on-accent'
-                        : 'border-card-border bg-card-elevated text-secondary hover:text-primary'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Verse numbers switch */}
-          <div
-            onClick={() =>
-              dispatch({
-                type: 'UPDATE_SETTINGS',
-                payload: { showVerseNumbers: state.settings.showVerseNumbers === false },
-              })
-            }
-            className="flex items-center justify-between gap-3 py-1 cursor-pointer"
-          >
-            <span className="text-sm font-medium text-primary">Verse numbers</span>
-            <Switch
-              checked={state.settings.showVerseNumbers !== false}
-              onChange={(next) =>
-                dispatch({
-                  type: 'UPDATE_SETTINGS',
-                  payload: { showVerseNumbers: next },
-                })
-              }
-              ariaLabel="Verse numbers"
-            />
-          </div>
-
-          {/* Keep Immerse awake switch */}
-          <div
-            onClick={() => setKeepImmerseAwake(!keepImmerseAwake)}
-            className="flex items-center justify-between gap-3 py-1 cursor-pointer"
-          >
-            <div className="flex flex-col">
-              <span className="text-sm font-medium text-primary">Keep Immerse awake</span>
-              <span className="text-xs text-muted">While Immerse is on screen</span>
-            </div>
-            <Switch
-              checked={keepImmerseAwake}
-              onChange={setKeepImmerseAwake}
-              ariaLabel="Keep Immerse awake"
-            />
-          </div>
-
-          {/* Continue chapters switch */}
-          <div className="flex flex-col gap-1 py-1">
-            <div
-              onClick={() =>
-                dispatch({
-                  type: 'UPDATE_SETTINGS',
-                  payload: { continueChapters: !continueChapters },
-                })
-              }
-              className="flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <span className="text-sm font-medium text-primary">Continue chapters</span>
-              <Switch
-                checked={continueChapters}
-                onChange={(next) =>
-                  dispatch({
-                    type: 'UPDATE_SETTINGS',
-                    payload: { continueChapters: next },
-                  })
-                }
-                ariaLabel="Continue chapters"
-              />
-            </div>
-            <p className="text-xs text-muted">
-              Scroll or listen into the next chapter. Immerse continues when you tap Next.
-            </p>
-          </div>
-
-          {/* Collapsible Advanced reading options */}
-          <div className="border-t border-card-border pt-2 flex flex-col gap-3">
-            <button
-              type="button"
-              onClick={() => setAdvancedReadingOptionsOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 self-start text-xs font-semibold text-accent hover:underline"
-            >
-              <span>{advancedReadingOptionsOpen ? 'Hide advanced reading options' : 'Advanced reading options'}</span>
-              {advancedReadingOptionsOpen ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
-
-            {advancedReadingOptionsOpen && (
-              <div className="flex flex-col gap-3 rounded-xl border border-card-border bg-card-elevated/40 p-3.5">
-                <div
-                  onClick={() =>
-                    dispatch({
-                      type: 'UPDATE_SETTINGS',
-                      payload: { bionicReading: !state.settings.bionicReading },
-                    })
-                  }
-                  className="flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <span className="text-sm font-medium text-primary">Bionic reading</span>
-                  <Switch
-                    checked={Boolean(state.settings.bionicReading)}
-                    onChange={(next) =>
-                      dispatch({
-                        type: 'UPDATE_SETTINGS',
-                        payload: { bionicReading: next },
-                      })
-                    }
-                    ariaLabel="Bionic reading"
-                  />
-                </div>
-
-                {state.settings.bionicReading && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-secondary">Bionic intensity</span>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { id: 'light', label: 'Light' },
-                        { id: 'medium', label: 'Medium' },
-                        { id: 'strong', label: 'Strong' },
-                      ].map((lvl) => {
-                        const current = state.settings.bionicIntensity || 'medium';
-                        const isSelected =
-                          current === lvl.id ||
-                          (lvl.id === 'light' && current === 'low') ||
-                          (lvl.id === 'strong' && current === 'high');
-                        return (
-                          <button
-                            key={lvl.id}
-                            type="button"
-                            onClick={() =>
-                              dispatch({
-                                type: 'UPDATE_SETTINGS',
-                                payload: { bionicIntensity: lvl.id as UserSettings['bionicIntensity'] },
-                              })
-                            }
-                            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                              isSelected
-                                ? 'border-accent bg-accent text-on-accent'
-                                : 'border-card-border bg-card text-secondary hover:text-primary'
-                            }`}
-                          >
-                            {lvl.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <p className="text-xs text-muted">
-            Reset restores text size, typeface, spacing, palette, bionic reading and verse numbers.
-          </p>
-
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                dispatch({
-                  type: 'UPDATE_SETTINGS',
-                  payload: {
-                    fontSize: 1.0,
-                    fontFamily: 'inter',
-                    lineSpacing: 'normal',
-                    bionicReading: false,
-                    bionicIntensity: 'medium',
-                    showVerseNumbers: true,
-                    continueChapters: true,
-                  },
-                });
-                dispatch({ type: 'SET_THEME', payload: 'black' });
-              }}
-              className="text-xs font-semibold text-accent hover:underline"
-            >
-              Reset reading settings
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowOptions(false)}
-              className="rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent shadow-sm hover:opacity-90 transition-opacity"
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      </Modal>
+      {showOptions && (
+        <ReadingSettings
+          number={activeStreamPos.verse}
+          sample={memoryVerseText(activeVerses.find(v => v.verse === activeStreamPos.verse)?.text || '', activeBookId, activeStreamPos.verse, bibleVersion)}
+          onClose={() => setShowOptions(false)}
+        />
+      )}
 
       <div
         ref={scrollContainerRef}
@@ -2359,7 +1950,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
 
         {loading ? (
           <div
-            className="mx-auto flex flex-col gap-6"
+            role="status" aria-label="Loading chapter" className="mx-auto flex flex-col gap-6"
             // Same font-size context as the real column so the skeleton occupies the
             // identical width and the text doesn't jump sideways when it loads in.
             style={{ fontSize: `${1.25 * (state.settings.fontSize || 1)}rem`, maxWidth: READING_MEASURE }}
@@ -2384,18 +1975,18 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
             </div>
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center justify-center h-[50vh] gap-3 text-red-400 px-6 text-center">
+          <div role="alert" className="flex flex-col items-center justify-center h-[50vh] gap-3 text-danger px-6 text-center">
             <p>{error}</p>
             <div className="flex items-center gap-2 mt-2">
               <button
                 onClick={() => setRetryCount(c => c + 1)}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold rounded-md bg-accent text-on-accent hover:bg-accent-hover transition-colors"
+                className="min-h-12 flex items-center gap-1.5 px-4 py-2 text-sm font-bold rounded-full bg-accent text-on-accent hover:bg-accent-hover transition-colors"
               >
                 <RotateCw className="w-3.5 h-3.5" /> Try Again
               </button>
               <button
                 onClick={onClose}
-                className="px-4 py-2 text-sm font-medium rounded-md border border-card-border hover:bg-card-hover transition-colors text-secondary"
+                className="px-4 py-2 min-h-12 text-sm font-medium rounded-full border border-card-border hover:bg-card-hover transition-colors text-secondary"
               >
                 Go Back
               </button>
@@ -2404,7 +1995,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         ) : (
           /* Normal reading mode (selected Bible version, continuous bounded stream) */
           <div
-            className="mx-auto pb-32 select-text"
+            lang={bibleVersion === 'TELIRV' ? 'te' : bibleVersion === 'TBSI' ? 'ta' : 'en'} className="mx-auto pb-32 select-text [overflow-wrap:anywhere]"
             // fontSize lives on this wrapper (not the inner div) so the `ch` unit in
             // READING_MEASURE resolves against the reader's actual text size.
             style={{
@@ -2434,7 +2025,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                   )}
 
                   <div
-                    className="tracking-[-0.01em] text-primary/95 [&>div:first-child]:mt-0"
+                    className="text-primary [&>div:first-child]:mt-0"
                     style={{ lineHeight: readerLineHeightMultiplier(state.settings.lineSpacing) }}
                     dangerouslySetInnerHTML={{ __html: renderedChapterHtmls[entry.key] || '' }}
                   />
@@ -2516,7 +2107,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
               <button
                 type="button"
                 onClick={() => setSelectedVerses([])}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-on-accent/15 transition-colors"
+                className="min-w-12 min-h-12 flex items-center justify-center rounded-xl hover:bg-on-accent/15 transition-colors"
                 aria-label="Cancel selection"
                 title="Cancel Selection"
               >
@@ -2527,7 +2118,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
               <button
                 type="button"
                 onClick={handleCopySelected}
-                className="bg-on-accent/15 hover:bg-on-accent/25 min-h-[42px] px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
+                className="bg-on-accent/15 hover:bg-on-accent/25 min-h-12 px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
               >
                 <Copy className="w-4 h-4" /> Copy
               </button>
@@ -2541,7 +2132,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                     setCrossRefInitialSection(undefined);
                     setShowCrossReferences(sorted.map(v => `${selectionEnglishBookTitle.toLowerCase()} ${selectionScope.chapter}:${v}`));
                   }}
-                  className="bg-on-accent/15 hover:bg-on-accent/25 min-h-[42px] px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
+                  className="bg-on-accent/15 hover:bg-on-accent/25 min-h-12 px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
                 >
                   <BookOpen className="w-4 h-4" /> Refs
                 </button>
@@ -2549,8 +2140,8 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
               {selectedVerses.every(v => memorizedVerses.has(v)) ? (
                 <button
                   type="button"
-                  onClick={handleDeleteSelected}
-                  className="bg-red-600 hover:bg-red-700 text-white min-h-[42px] px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
+                  onClick={() => setConfirmRemoval(true)}
+                  className="bg-red-600 hover:bg-red-700 text-white min-h-12 px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
                 >
                   <Trash2 className="w-4 h-4" /> Remove
                 </button>
@@ -2558,9 +2149,9 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                 <button
                   type="button"
                   onClick={handleAddClick}
-                  className="bg-on-accent/15 hover:bg-on-accent/25 min-h-[42px] px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
+                  className="bg-on-accent/15 hover:bg-on-accent/25 min-h-12 px-4 py-2 rounded-xl font-bold text-sm transition-colors flex items-center gap-2"
                 >
-                  <Plus className="w-4 h-4" /> Add
+                  <Plus className="w-4 h-4" /> Save
                 </button>
               )}
             </div>
@@ -2568,29 +2159,37 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         </div>
       )}
 
+      <ConfirmDialog
+        isOpen={confirmRemoval} title="Remove saved passages?"
+        description={'Remove all saved ' + versionLabel + ' passages containing the selected verses, including their review history? This cannot be undone.'}
+        confirmLabel="Remove" onCancel={() => setConfirmRemoval(false)}
+        onConfirm={() => { setConfirmRemoval(false); handleDeleteSelected(); }}
+      />
+
       {/* Add to memory Modal — theme-native semantic tokens */}
-      {showAddOptions && (
+      {showAddOptions && selectedVerses.length === 1 && (
+        <AddVerseSheet isOpen onClose={() => setShowAddOptions(false)}
+          preset={{ ref: selectedRef, text: selectedText, translation: bibleVersion }} />
+      )}
+      {showAddOptions && selectedVerses.length > 1 && (
         <Modal
           isOpen={showAddOptions}
           onClose={() => setShowAddOptions(false)}
           variant="sheet"
           size="sm"
           zIndexClass="z-[60]"
-          title="Add to memory"
-          subtitle={
-            selectedVerses.length > 1
-              ? `${selectionEnglishBookTitle} ${selectionScope.chapter}:${[...selectedVerses].sort((a, b) => a - b)[0]}–${[...selectedVerses].sort((a, b) => a - b).slice(-1)[0]}`
-              : `${selectionEnglishBookTitle} ${selectionScope.chapter}:${selectedVerses[0] || ''}`
-          }
+          title="Save a passage"
+          subtitle={selectedRef + ' · ' + versionLabel}
         >
           <div className="flex flex-col gap-4 p-5">
+            <p style={scriptureStyle(state.settings)} className="max-h-40 overflow-y-auto text-primary">{selectedText}</p>
             {/* Segmented Mode Selector (When > 1 verse) */}
             {selectedVerses.length > 1 && (
-              <div className="flex bg-card-elevated border border-card-border rounded-full p-1 h-12">
+              <div className="flex flex-wrap bg-card-elevated border border-card-border rounded-3xl p-1 min-h-14">
                 <button
                   type="button"
                   onClick={() => setAsOnePassage(true)}
-                  className={`flex-1 rounded-full text-sm font-bold transition-all ${
+                  className={`flex-1 min-h-12 rounded-full text-sm font-bold transition-all ${
                     asOnePassage
                       ? 'bg-accent text-on-accent shadow-sm'
                       : 'text-secondary hover:text-primary'
@@ -2601,7 +2200,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                 <button
                   type="button"
                   onClick={() => setAsOnePassage(false)}
-                  className={`flex-1 rounded-full text-sm font-bold transition-all ${
+                  className={`flex-1 min-h-12 rounded-full text-sm font-bold transition-all ${
                     !asOnePassage
                       ? 'bg-accent text-on-accent shadow-sm'
                       : 'text-secondary hover:text-primary'
@@ -2612,78 +2211,20 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
               </div>
             )}
 
-            {/* Collections */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-muted uppercase tracking-wider">Collections</span>
-              <div className="flex flex-wrap items-center gap-2 max-h-36 overflow-y-auto no-scrollbar">
-                {state.topics?.map(topic => {
-                  const isActive = selectedTopicIds.includes(topic.id);
-                  return (
-                    <button
-                      type="button"
-                      key={topic.id}
-                      onClick={() => {
-                        setSelectedTopicIds(prev => 
-                          isActive ? prev.filter(id => id !== topic.id) : [...prev, topic.id]
-                        );
-                      }}
-                      className={`text-xs min-h-[38px] px-3.5 py-2 rounded-full font-medium transition-all border flex items-center gap-2 ${
-                        isActive 
-                          ? 'bg-accent/15 text-primary border-accent' 
-                          : 'bg-card-elevated text-secondary border-card-border hover:border-card-border-hover hover:text-primary'
-                      }`}
-                    >
-                      <span className={`w-4 h-4 rounded flex items-center justify-center border ${
-                        isActive ? 'bg-accent border-accent text-on-accent' : 'border-card-border-hover'
-                      }`}>
-                        {isActive && <Check className="w-3 h-3" />}
-                      </span>
-                      <span>{topic.name}</span>
-                    </button>
-                  );
-                })}
-                
-                {isAddingGroup ? (
-                  <form onSubmit={handleCreateGroup} className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      value={newGroupName}
-                      onChange={(e) => setNewGroupName(e.target.value)}
-                      placeholder="New collection..."
-                      className="text-xs px-3 py-1.5 min-h-[38px] rounded-full bg-card-elevated border border-accent text-primary placeholder:text-muted focus:outline-none w-32"
-                      autoFocus
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') setIsAddingGroup(false);
-                      }}
-                      onBlur={() => {
-                        if (!newGroupName.trim()) setIsAddingGroup(false);
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newGroupName.trim()}
-                      className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full text-accent hover:bg-accent/10 disabled:opacity-50 transition-colors"
-                      aria-label="Save collection"
-                    >
-                      <Check className="w-4 h-4" />
-                    </button>
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingGroup(true)}
-                    className="text-xs min-h-[38px] px-3.5 py-2 rounded-full font-semibold transition-colors border border-dashed border-accent/60 text-accent hover:border-solid hover:border-accent"
-                  >
-                    + New collection
-                  </button>
-                )}
-              </div>
-            </div>
+            <button type="button" className="min-h-12 text-sm border border-card-border rounded-full px-4 text-left text-accent font-medium"
+              onClick={() => setChoosingCollections(true)} aria-haspopup="dialog">
+              {selectedTopicIds.length
+                ? state.topics?.filter(t => selectedTopicIds.includes(t.id)).map(t => t.name).join(', ')
+                : 'Choose collections'}
+            </button>
+            {choosingCollections && <ChooseCollections selected={selectedTopicIds}
+              onClose={() => setChoosingCollections(false)}
+              onApply={ids => { setSelectedTopicIds(ids); setChoosingCollections(false); }} />}
 
-            {/* Keyword (Your Memory Hook) */}
+            {/* Memory keyword (optional) */}
             <div className="flex flex-col gap-1.5">
               <label htmlFor="memory-hook-input" className="text-xs font-bold text-muted uppercase tracking-wider">
-                Keyword (Your Memory Hook)
+                Memory keyword (optional)
               </label>
               <input
                 id="memory-hook-input"
@@ -2691,15 +2232,15 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                 value={memoryHookText}
                 onChange={(e) => setMemoryHookText(e.target.value)}
                 placeholder="Forever"
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-card-elevated border border-card-border text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent transition-colors"
+                className="w-full min-h-12 px-4 py-2.5 rounded-xl bg-card-elevated border border-card-border text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent transition-colors"
               />
             </div>
 
             {/* Accessible Radio Options */}
             <div className="flex flex-col gap-2 pt-1" role="radiogroup" aria-label="Review schedule">
               {[
-                { value: true, title: 'Start learning now', desc: 'Queues immediately in today’s review' },
-                { value: false, title: 'First review tomorrow', desc: 'Saves to library without queuing today' },
+                { value: true, title: 'Start today', desc: 'Queues immediately in today’s review' },
+                { value: false, title: 'First review tomorrow', desc: 'Save now and review tomorrow' },
               ].map((opt) => {
                 const selected = startLearningNow === opt.value;
                 return (
@@ -2748,7 +2289,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
               <button 
                 type="button"
                 onClick={() => setShowAddOptions(false)}
-                className="w-full min-h-[40px] py-1.5 text-xs font-semibold text-secondary hover:text-primary transition-colors"
+                className="w-full min-h-12 py-1.5 text-xs font-semibold text-secondary hover:text-primary transition-colors"
               >
                 Cancel
               </button>
@@ -2787,45 +2328,40 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         </button>
       )}
 
-      {/* Bottom Chapter Navigation Bar — anchored to ChapterReader's full --app-height container */}
+      {/* A single compact action row keeps the full chapter visible while reading. */}
       {!loading && !error && selectedVerses.length === 0 && returnStack.length === 0 && (
         <div
-          className={`absolute bottom-0 left-0 right-0 bg-card border-t border-card-border z-10 transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${chromeVisible ? 'translate-y-0' : 'translate-y-full'}`}
-          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
+          inert={!chromeVisible}
+          className={`@container absolute bottom-0 left-0 right-0 bg-card z-10 transition-transform duration-200 ${chromeVisible ? 'translate-y-0' : 'translate-y-full'}`}
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
-          <div className="max-w-2xl mx-auto flex items-center justify-between px-4 pt-2 pb-0.5">
-            <button
-              type="button"
-              onClick={handlePrevChapter}
-              disabled={!prevLabel}
-              className="flex items-center gap-1 min-h-[40px] px-3 py-2 rounded-xl text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-card-hover text-secondary hover:text-primary"
-              aria-label={prevLabel ? `Previous: ${prevLabel}` : 'No previous chapter'}
-            >
-              <ChevronLeft className="w-4 h-4 flex-shrink-0" />
-              <span className="hidden sm:block truncate max-w-[120px]">{prevLabel || 'Start'}</span>
-              <span className="sm:hidden truncate max-w-[80px]">{prevAbbrLabel || 'Start'}</span>
+          {route?.fromReview && (
+            <button type="button" onClick={onClose} className="flex items-center justify-center gap-2 w-full min-h-[48px] px-4 text-accent bg-accent/10 font-semibold text-sm">
+              <ArrowLeft size={20} /> Return to review <span className="hidden @min-[23rem]:inline text-sm font-normal">· Not graded</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => { setNavigatorBook(activeBookId); setShowNavigator(true); }}
-              className="flex items-center gap-1 min-h-[40px] text-xs font-bold text-primary uppercase tracking-wider hover:border-accent transition-colors bg-card-elevated border border-card-border rounded-xl px-3.5 py-2"
-              aria-label="Jump to a different book or chapter"
-            >
-              Ch {activeChapterNum}
-              <ChevronDown className="w-3.5 h-3.5 text-secondary" />
+          )}
+          <div role="progressbar" aria-label="Chapter reading progress" aria-valuenow={Math.round(scrollProgress)} className="w-full h-0.5 bg-accent/15">
+            <div className="h-full bg-accent transition-[width]" style={{ width: `${scrollProgress}%` }} />
+          </div>
+          <div className="max-w-2xl mx-auto flex items-center justify-between px-1 py-0.5 text-accent">
+            <button type="button" onClick={handlePrevChapter} disabled={!prevLabel} title={prevLabel || 'Start'}
+              className="size-[48px] rounded-full grid place-items-center shrink-0 hover:bg-card-hover disabled:opacity-35"
+              aria-label={prevLabel ? `Previous chapter, ${prevLabel}` : 'No previous chapter'}>
+              <ChevronLeft size={24} />
             </button>
-
-            <button
-              type="button"
-              onClick={handleNextChapter}
-              disabled={!nextLabel}
-              className="flex items-center gap-1 min-h-[40px] px-3 py-2 rounded-xl text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-card-hover text-secondary hover:text-primary"
-              aria-label={nextLabel ? `Next: ${nextLabel}` : 'No next chapter'}
-            >
-              <span className="hidden sm:block truncate max-w-[120px]">{nextLabel || 'End'}</span>
-              <span className="sm:hidden truncate max-w-[80px]">{nextAbbrLabel || 'End'}</span>
-              <ChevronRight className="w-4 h-4 flex-shrink-0" />
+            <button type="button" onClick={toggleSpeakChapter} aria-label={isSpeakingChapter ? 'Stop listening' : 'Listen'}
+              className="min-w-[48px] min-h-[48px] flex flex-1 items-center justify-center gap-2 text-sm font-semibold rounded-full hover:bg-card-hover">
+              {isSpeakingChapter ? <Square size={19} fill="currentColor" /> : <Headphones size={21} />}
+              <span className="hidden @min-[21rem]:inline">{isSpeakingChapter ? 'Stop' : 'Listen'}</span>
+            </button>
+            <button type="button" onClick={openImmerse} disabled={!chapterMemoryVerses.length} aria-label="Immerse"
+              className="min-w-[48px] min-h-[48px] flex flex-1 items-center justify-center gap-2 text-sm font-semibold rounded-full hover:bg-card-hover">
+              <Maximize size={20} /><span className="hidden @min-[21rem]:inline">Immerse</span>
+            </button>
+            <button type="button" onClick={handleNextChapter} disabled={!nextLabel} title={nextLabel || 'End'}
+              className="size-[48px] rounded-full grid place-items-center shrink-0 hover:bg-card-hover disabled:opacity-35"
+              aria-label={nextLabel ? `Next chapter, ${nextLabel}` : 'No next chapter'}>
+              <ChevronRight size={24} />
             </button>
           </div>
         </div>
@@ -2836,7 +2372,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Go to book or chapter"
+          ref={navigatorRef} aria-label="Go to book or chapter"
           className="fixed top-0 left-0 right-0 z-[70] flex flex-col bg-background animate-[fadeIn_0.2s_ease-out]"
           style={{ height: 'var(--app-height)' }}
         >
@@ -2848,7 +2384,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
             <button
               type="button"
               onClick={() => { setShowNavigator(false); setShowVersionPicker(false); }}
-              className="min-w-[44px] min-h-[44px] -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
+              className="min-w-12 min-h-12 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
               aria-label="Close navigator"
             >
               <X className="w-5 h-5 text-secondary" />
@@ -2859,7 +2395,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
             <button
               type="button"
               onClick={() => setShowVersionPicker(true)}
-              className="shrink-0 min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-accent bg-accent/10 hover:bg-accent/20 transition-colors border border-accent/30"
+              className="shrink-0 min-h-12 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-accent bg-accent/10 hover:bg-accent/20 transition-colors border border-accent/30"
               aria-label="Change Bible version"
               title="Change Bible version"
             >
@@ -2912,7 +2448,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${otMastery && otMastery.secure > 0 ? otDivision!.color.bg : 'bg-card-border'}`} aria-hidden="true" />
                         )}
                         <span className="flex flex-col items-end min-w-0">
-                          <span className={`text-[15px] leading-tight ${isOtSelected ? 'font-bold' : 'font-medium'}`}>{ot ? getBookName(ot.id, BOOK_SHORT[ot.id] || ot.name, state.settings.bibleVersion) : ""}</span>
+                          <span className={`text-[15px] leading-tight ${isOtSelected ? 'font-bold' : 'font-medium'}`}>{ot ? getBookName(ot.id, BOOK_SHORT[ot.id] || ot.name, bibleVersion) : ""}</span>
                           {ot && <span className={`text-[0.625rem] leading-tight truncate max-w-[110px] ${otDivision!.color.text} opacity-80`}>{ot.themeWord}</span>}
                         </span>
                       </button>
@@ -2926,7 +2462,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                         disabled={!nt}
                       >
                         <span className="flex flex-col items-start min-w-0">
-                          <span className={`text-[15px] leading-tight ${isNtSelected ? 'font-bold' : 'font-medium'}`}>{nt ? getBookName(nt.id, BOOK_SHORT[nt.id] || nt.name, state.settings.bibleVersion) : ""}</span>
+                          <span className={`text-[15px] leading-tight ${isNtSelected ? 'font-bold' : 'font-medium'}`}>{nt ? getBookName(nt.id, BOOK_SHORT[nt.id] || nt.name, bibleVersion) : ""}</span>
                           {nt && <span className={`text-[0.625rem] leading-tight truncate max-w-[110px] ${ntDivision!.color.text} opacity-80`}>{nt.themeWord}</span>}
                         </span>
                         {nt && (
@@ -2993,7 +2529,13 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
                 key={opt.value}
                 type="button"
                 onClick={() => {
-                  dispatch({ type: 'UPDATE_SETTINGS', payload: { bibleVersion: opt.value as any } });
+                  if (bibleVersion !== opt.value || override) {
+                    stopChapterSpeech();
+                    setSelectedVerses([]);
+                    const here = readerPath(activeBookId, activeChapterNum, activeStreamPos.verse) || location.pathname;
+                    navigate(here, { replace: true, state: { ...location.state, readerVersion: undefined } });
+                    dispatch({ type: 'UPDATE_SETTINGS', payload: { bibleVersion: opt.value as UserSettings['bibleVersion'] } });
+                  }
                   setShowVersionPicker(false);
                 }}
                 className={`w-full min-h-[48px] px-4 py-3 rounded-xl text-left text-sm flex items-center justify-between gap-3 transition-colors ${
@@ -3063,7 +2605,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
       {returnStack.length > 0 && selectedVerses.length === 0 && (() => {
         const topReturn = returnStack[returnStack.length - 1];
         const topReturnBookEnglish = ALL_BOOKS.find(b => b.id === topReturn.book)?.name || topReturn.book;
-        const topReturnBookName = getBookName(topReturn.book, topReturnBookEnglish, state.settings.bibleVersion);
+        const topReturnBookName = getBookName(topReturn.book, topReturnBookEnglish, bibleVersion);
         return (
           <div
             className="absolute bottom-0 left-0 right-0 z-40 flex justify-center pt-6 px-4 pointer-events-none animate-[fadeScaleIn_0.2s_ease-out] bg-gradient-to-t from-background via-background/80 to-transparent"
@@ -3135,7 +2677,7 @@ export function ChapterReader({ bookId, chapter, bookTitle, initialVerse, onClos
         isOpen={showCommentaryModal}
         onClose={() => setShowCommentaryModal(false)}
         bookId={activeBookId}
-        bookName={getBookName(activeBookId, activeBookTitle, state.settings.bibleVersion)}
+        bookName={getBookName(activeBookId, activeBookTitle, bibleVersion)}
       />
 
       {immerseChapterOpen && chapterMemoryVerses.length > 0 && (() => {

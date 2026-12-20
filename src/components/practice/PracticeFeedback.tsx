@@ -1,45 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDownUp, ChevronDown, X } from 'lucide-react';
 import type { SortOrder } from '../../types/models';
+import { Modal } from '../ui/Modal';
 import { scoreAttempt } from '../../utils/cue';
 
-export type PracticeModeKey =
-  | 'read'
-  | 'typing'
-  | 'speech'
-  | 'reference'
-  | 'build'
-  | 'first-letter'
-  | 'eraser'
-  | 'scramble'
-  | 'listen'
-  | 'immersed';
-
-export const PRACTICE_MODE_LABELS: Record<PracticeModeKey, string> = {
-  read: 'Recall',
-  typing: 'Type',
-  speech: 'Recite',
-  reference: 'Find the reference',
-  build: 'Build a passage',
-  'first-letter': 'First letters',
-  eraser: 'Blanks',
-  scramble: 'Word order',
-  listen: 'Listen',
-  immersed: 'Immerse',
-};
-
-export const IS_LEARNING_MODE: Record<PracticeModeKey, boolean> = {
-  read: false,
-  typing: false,
-  speech: false,
-  reference: false,
-  build: true,
-  'first-letter': true,
-  eraser: true,
-  scramble: true,
-  listen: true,
-  immersed: true,
-};
+import { PRACTICE_MODE_LABELS, type PracticeModeKey } from './modes';
 
 const MODE_CATEGORIES: { label: string; modes: PracticeModeKey[] }[] = [
   { label: 'Recall', modes: ['read', 'typing', 'speech', 'reference'] },
@@ -65,7 +30,7 @@ export const PracticeHeader: React.FC<{
   disabled = false,
 }) => (
   <div className="flex flex-col gap-1.5">
-    <div className="flex items-center justify-between gap-2">
+    <div className="practice-top">
       <button
         type="button"
         onClick={onExit}
@@ -75,16 +40,16 @@ export const PracticeHeader: React.FC<{
       >
         <X className="w-5 h-5" />
       </button>
-      <h1 className="flex-1 text-lg sm:text-xl font-heading font-bold text-primary truncate">
+      <h1 className="flex-1 text-lg sm:text-xl font-semibold text-primary">
         {title}
       </h1>
       {total > 0 && (
-        <span className="text-xs font-semibold text-secondary tabular-nums shrink-0">
+        <span className="counter text-sm font-semibold text-secondary tabular-nums shrink-0">
           {Math.min(index + 1, total)} of {total}
         </span>
       )}
     </div>
-    {subtitle && <p className="text-xs sm:text-sm text-secondary">{subtitle}</p>}
+    {subtitle && <p className="text-sm text-secondary">{subtitle}</p>}
   </div>
 );
 
@@ -104,64 +69,41 @@ export const PracticeOrderMenu: React.FC<{
 }> = ({ order, onSelect, disabled = false }) => {
   const [open, setOpen] = useState(false);
 
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen(o => !o)}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-card-border text-xs font-semibold text-primary hover:border-accent/50 transition-colors disabled:opacity-40"
-      >
-        <ArrowDownUp className="w-3.5 h-3.5 text-secondary" />
-        <span>{ORDER_LABELS[order] || 'Order'}</span>
-      </button>
-
-      {open && !disabled && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-full mt-1.5 z-50 min-w-[230px] max-w-[calc(100vw-2rem)] rounded-xl bg-card-elevated border border-card-border shadow-xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('smart');
-                setOpen(false);
-              }}
-              className={`w-full text-left px-3.5 py-2.5 text-xs sm:text-sm hover:bg-card-hover transition-colors ${
-                order === 'smart' ? 'text-accent font-semibold' : 'text-primary'
-              }`}
-            >
-              Review priority · Due &amp; weakest first
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('bible-asc');
-                setOpen(false);
-              }}
-              className={`w-full text-left px-3.5 py-2.5 text-xs sm:text-sm hover:bg-card-hover transition-colors ${
-                order === 'bible-asc' ? 'text-accent font-semibold' : 'text-primary'
-              }`}
-            >
-              Bible order · Genesis to Revelation
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('random');
-                setOpen(false);
-              }}
-              className={`w-full text-left px-3.5 py-2.5 text-xs sm:text-sm hover:bg-card-hover transition-colors ${
-                order === 'random' ? 'text-accent font-semibold' : 'text-primary'
-              }`}
-            >
-              {order === 'random' ? 'Shuffle again' : 'Random order'}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
-  );
+  return <>
+    <button type="button" disabled={disabled} onClick={() => setOpen(true)}
+      aria-haspopup="dialog" aria-expanded={open} aria-label={ORDER_LABELS[order] || 'Verse order'}
+      title={ORDER_LABELS[order] || 'Verse order'}
+      className="inline-flex items-center gap-1.5 px-3 min-h-12 rounded-full text-sm font-medium text-accent hover:bg-card-hover disabled:opacity-45">
+      <ArrowDownUp size={18} aria-hidden /><span className="order-label">{ORDER_LABELS[order] || 'Verse order'}</span>
+    </button>
+    <PracticeOrderSheet open={open && !disabled} order={order} onSelect={onSelect} onDismiss={() => setOpen(false)} />
+  </>;
 };
+
+export function PracticeOrderSheet({ open, order, onSelect, onDismiss }: {
+  open: boolean;
+  order?: SortOrder;
+  onSelect: (order: SortOrder) => void;
+  onDismiss: () => void;
+}) {
+  const options: [SortOrder, string][] = [
+    ['smart', 'Review priority · due and weakest first'],
+    ['bible-asc', 'Bible order · Genesis to Revelation'],
+    ['random', order === 'random' ? 'Shuffle again' : 'Random order'],
+  ];
+
+  return (
+    <Modal isOpen={open} onClose={onDismiss} variant="sheet" title="Verse order">
+      <div className="p-4 flex flex-col gap-1">
+        {options.map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={order === key}
+            className="text-left rounded-2xl min-h-12 px-4 py-3 text-primary hover:bg-card-hover aria-pressed:bg-[var(--primary-container)] aria-pressed:text-[var(--on-primary-container)]"
+            onClick={() => { onDismiss(); onSelect(key); }}>{label}</button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
 
 export const PracticeModePicker: React.FC<{
   mode: PracticeModeKey;
@@ -170,56 +112,29 @@ export const PracticeModePicker: React.FC<{
 }> = ({ mode, onSelect, disabled = false }) => {
   const [open, setOpen] = useState(false);
 
-  const buttonLabel =
-    mode === 'read'
-      ? 'Recall · Self-check'
-      : mode === 'listen' || mode === 'immersed'
-      ? PRACTICE_MODE_LABELS[mode]
-      : `${IS_LEARNING_MODE[mode] ? 'Learn' : 'Recall'}: ${PRACTICE_MODE_LABELS[mode]}`;
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen(o => !o)}
-        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-card-elevated border border-card-border text-xs font-semibold text-primary hover:border-accent/60 transition-colors disabled:opacity-40"
-      >
-        <span>{buttonLabel}</span>
-        <ChevronDown className="w-3.5 h-3.5 text-secondary" />
-      </button>
-
-      {open && !disabled && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-full mt-1.5 z-50 min-w-[220px] max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto rounded-xl bg-card-elevated border border-card-border shadow-xl py-1.5">
-            {MODE_CATEGORIES.map(group => (
-              <div key={group.label} className="py-1">
-                <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted">
-                  {group.label}
-                </div>
-                {group.modes.map(option => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => {
-                      onSelect(option);
-                      setOpen(false);
-                    }}
-                    className={`w-full text-left px-3.5 py-2 text-xs sm:text-sm hover:bg-card-hover transition-colors ${
-                      mode === option ? 'text-accent font-semibold' : 'text-primary'
-                    }`}
-                  >
-                    {PRACTICE_MODE_LABELS[option]}
-                  </button>
-                ))}
-              </div>
+  return <>
+    <button type="button" disabled={disabled} onClick={() => setOpen(true)}
+      aria-haspopup="dialog" aria-expanded={open}
+      className="inline-flex items-center gap-1.5 rounded-full min-h-12 px-3.5 bg-[var(--primary-container)] text-[var(--on-primary-container)] font-semibold text-sm disabled:opacity-45">
+      {PRACTICE_MODE_LABELS[mode]}<ChevronDown size={18} aria-hidden />
+    </button>
+    <Modal isOpen={open && !disabled} onClose={() => setOpen(false)} variant="sheet" title="Practice mode">
+      <div className="p-4">
+        {MODE_CATEGORIES.map(group => (
+          <section key={group.label} className="flex flex-col">
+            <h3 className="px-4 py-2 font-semibold text-sm text-secondary">{group.label}</h3>
+            {group.modes.map(option => (
+              <button key={option} type="button" aria-pressed={mode === option}
+                onClick={() => { setOpen(false); onSelect(option); }}
+                className="text-left min-h-12 px-4 py-3 rounded-2xl text-primary hover:bg-card-hover aria-pressed:bg-[var(--primary-container)] aria-pressed:text-[var(--on-primary-container)]">
+                {PRACTICE_MODE_LABELS[option]}
+              </button>
             ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
+          </section>
+        ))}
+      </div>
+    </Modal>
+  </>;
 };
 
 export const ReviewAnswer: React.FC<{
@@ -228,6 +143,9 @@ export const ReviewAnswer: React.FC<{
   accuracy?: number | null;
   showWordDiff?: boolean;
 }> = ({ text, submitted, accuracy, showWordDiff = false }) => {
+  const [correcting, setCorrecting] = useState(false);
+  const [correction, setCorrection] = useState(submitted ?? '');
+  const [result, setResult] = useState<number | null>(null);
   const score = useMemo(() => {
     if (!showWordDiff || !submitted?.trim()) return null;
     return scoreAttempt(text, submitted);
@@ -252,7 +170,7 @@ export const ReviewAnswer: React.FC<{
                   className={
                     w.ok
                       ? 'text-primary'
-                      : 'text-red-400 underline decoration-red-400/75 underline-offset-4'
+                      : 'text-[var(--danger)] underline decoration-current underline-offset-4'
                   }
                 >
                   {w.word}
@@ -295,7 +213,7 @@ export const ReviewAnswer: React.FC<{
 
       {submitted?.trim() && (
         <div className="flex flex-col gap-1 rounded-xl bg-card border border-card-border p-3.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted">
             Your answer
           </span>
           <p className="text-sm text-secondary whitespace-pre-wrap">{submitted}</p>
@@ -303,38 +221,47 @@ export const ReviewAnswer: React.FC<{
       )}
 
       {typeof accuracy === 'number' && (
-        <p className="text-xs font-semibold text-primary tabular-nums">
+        <p className="text-sm font-semibold text-primary tabular-nums">
           {accuracy}% word match · this attempt
         </p>
+      )}
+      {score && score.accuracy < 100 && (!correcting ?
+        <button type="button" className="self-start text-sm font-semibold text-accent" onClick={() => setCorrecting(true)}>Practice a correction</button>
+      : <div className="flex flex-col gap-2">
+          <label className="text-sm font-medium">
+            Practice a correction
+            <textarea value={correction} onChange={e => { setCorrection(e.target.value.slice(0, 20000)); setResult(null); }}
+              className="w-full p-3 my-2 block min-h-24 bg-card border border-card-border rounded-xl text-base text-primary" />
+          </label>
+          <button type="button" disabled={!correction.trim()} onClick={() => setResult(scoreAttempt(text, correction).accuracy)}
+            className="rounded-full text-accent border border-card-border px-4 font-semibold text-sm disabled:opacity-40">Check correction</button>
+          <p role="status" className="text-sm text-secondary">{result !== null && `${result}% word match · `}Your first attempt still determines the available grades.</p>
+        </div>
       )}
     </div>
   );
 };
 
-const GRADE_OPTIONS: { score: number; label: string; hint: string; tone: string }[] = [
+const GRADE_OPTIONS: { score: number; label: string; hint: string }[] = [
   {
     score: 1,
     label: 'Again',
     hint: 'Could not recall',
-    tone: 'bg-red-500/10 text-red-400 border-red-500/25 hover:bg-red-500/20',
   },
   {
     score: 3,
     label: 'Hard',
     hint: 'With effort',
-    tone: 'bg-orange-500/10 text-orange-400 border-orange-500/25 hover:bg-orange-500/20',
   },
   {
     score: 4,
     label: 'Good',
     hint: 'Correct recall',
-    tone: 'bg-blue-500/10 text-blue-400 border-blue-500/25 hover:bg-blue-500/20',
   },
   {
     score: 5,
     label: 'Easy',
     hint: 'Effortless recall',
-    tone: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20',
   },
 ];
 
@@ -350,7 +277,7 @@ export const ReviewGrades: React.FC<{
         Revisit the words that differed before your next review.
       </p>
     )}
-    <div className="grid grid-cols-2 gap-2.5">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))] gap-2.5">
       {GRADE_OPTIONS.map(opt => {
         const isDisabled = disabled || opt.score > ceiling;
         return (
@@ -359,10 +286,10 @@ export const ReviewGrades: React.FC<{
             type="button"
             disabled={isDisabled}
             onClick={() => onGrade(opt.score)}
-            className={`min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left flex flex-col justify-center transition-all active:scale-[0.98] disabled:opacity-35 disabled:pointer-events-none ${opt.tone}`}
+            className="min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left flex flex-col justify-center transition-all active:scale-[0.98] disabled:opacity-35 disabled:pointer-events-none bg-card text-primary border-card-border hover:bg-card-hover"
           >
             <span className="text-sm font-bold leading-tight">{opt.label}</span>
-            <span className="text-[11px] opacity-80 leading-tight mt-0.5">{opt.hint}</span>
+            <span className="text-sm text-secondary leading-tight mt-1">{opt.hint}</span>
           </button>
         );
       })}

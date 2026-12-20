@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { retentionByInterval, honestyGap, firstTryRetention, wasRecalled } from '../utils/reviewLog';
@@ -32,6 +32,7 @@ const LAYERS: { kind: 'theme' | 'anchor' | 'verse'; label: string }[] = [
 export const Retention: React.FC = () => {
   const { state, dispatch } = useApp();
   const navigate = useNavigate();
+  const location = useLocation();
   const now = useNow();
   // Memoized rather than defaulted inline: `x || []` builds a fresh array on every render
   // when the key is absent, which would change the identity every memo below depends on
@@ -87,11 +88,11 @@ export const Retention: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-7 max-w-2xl mx-auto w-full pb-16">
-      <div className="flex items-center gap-3 pt-1">
-        <button onClick={() => navigate('/')} className="p-2 -ml-2 rounded-full hover:bg-card-hover transition-colors" aria-label="Back to Today">
+      <div className="flex items-center gap-3 pt-4">
+        <button onClick={() => window.history.state?.idx ? navigate(-1) : navigate(location.state?.returnTo === '/practice' ? '/practice' : '/', { replace: true })} className="grid size-12 place-items-center -ml-2 rounded-full hover:bg-card-hover transition-colors" aria-label="Back">
           <ArrowLeft className="w-5 h-5 text-secondary" />
         </button>
-        <h1 className="text-2xl font-heading font-semibold text-primary">Retention</h1>
+        <h1 className="text-[2rem] leading-tight font-heading text-primary">Your progress</h1>
       </div>
 
       {tooEarly ? (

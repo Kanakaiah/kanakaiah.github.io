@@ -1,10 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Play, Square, SkipBack, SkipForward, ChevronDown } from 'lucide-react';
 import { Switch } from '../ui/Switch';
 
 interface ListenModeProps {
   text: string;
   isEnglish: boolean;
+  language?: string;
+  passageId?: string;
+  onReadInstead?: () => void;
   onPrev: () => void;
   onNext: () => void;
   onComplete?: () => void;
@@ -26,6 +29,9 @@ function loadPauseForRecall(): boolean {
 export const ListenMode: React.FC<ListenModeProps> = ({
   text,
   isEnglish,
+  language,
+  passageId,
+  onReadInstead,
   onPrev,
   onNext,
   onComplete,
@@ -44,29 +50,31 @@ export const ListenMode: React.FC<ListenModeProps> = ({
   const [optionsExpanded, setOptionsExpanded] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
 
-  const latestRef = useRef({
-    pauseForRecall,
-    repeatCount,
-    currentIteration,
-    autoAdvance,
-    canGoNext,
-    onNext,
-  });
-  latestRef.current = {
-    pauseForRecall,
-    repeatCount,
-    currentIteration,
-    autoAdvance,
-    canGoNext,
-    onNext,
-  };
-
-  useEffect(() => {
+  const [previousPassage, setPreviousPassage] = useState({ passageId, text });
+  if (previousPassage.passageId !== passageId || previousPassage.text !== text) {
+    setPreviousPassage({ passageId, text });
     setRecallPhase(false);
     setAnswerShown(false);
     setCurrentIteration(1);
     setTtsError(null);
-  }, [text]);
+  }
+
+  const finishPlayback = useEffectEvent(() => {
+    if (pauseForRecall) {
+      setIsPlaying(false);
+      setCurrentIteration(1);
+      setRecallPhase(true);
+      setAnswerShown(false);
+    } else if (currentIteration < repeatCount) {
+      setCurrentIteration(prev => prev + 1);
+    } else if (autoAdvance && canGoNext) {
+      setCurrentIteration(1);
+      onNext();
+    } else {
+      setIsPlaying(false);
+      setCurrentIteration(1);
+    }
+  });
 
   useEffect(() => {
     if (!isPlaying) {
@@ -74,47 +82,35 @@ export const ListenMode: React.FC<ListenModeProps> = ({
       return;
     }
 
-    if (!('speechSynthesis' in window)) {
-      setIsPlaying(false);
-      setTtsError('Text-to-speech is unavailable in this browser.');
-      return;
-    }
-
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = speed;
-    utterance.lang = isEnglish ? 'en-US' : 'te-IN';
+    utterance.lang = language ?? (isEnglish ? 'en-US' : 'te-IN');
 
-    utterance.onend = () => {
-      const latest = latestRef.current;
-      if (latest.pauseForRecall) {
-        setIsPlaying(false);
-        setCurrentIteration(1);
-        setRecallPhase(true);
-        setAnswerShown(false);
-      } else if (latest.currentIteration < latest.repeatCount) {
-        setCurrentIteration(prev => prev + 1);
-      } else if (latest.autoAdvance && latest.canGoNext) {
-        setCurrentIteration(1);
-        latest.onNext();
-      } else {
-        setIsPlaying(false);
-        setCurrentIteration(1);
-      }
-    };
-
-    utterance.onerror = () => {
+    utterance.onend = () => finishPlayback();
+    utterance.onerror = event => {
+      if (!['canceled', 'interrupted'].includes(event.error)) setTtsError('Audio is unavailable. Check your device voices or read the passage instead.');
       setIsPlaying(false);
     };
 
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      const failure = window.setTimeout(() => {
+        setTtsError('Could not start audio. Try again or read the passage instead.');
+        setIsPlaying(false);
+      }, 0);
+      return () => window.clearTimeout(failure);
+    }
 
     return () => {
+      utterance.onend = null;
+      utterance.onerror = null;
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     };
-  }, [isPlaying, currentIteration, speed, text, isEnglish]);
+  }, [isPlaying, currentIteration, speed, text, isEnglish, language, passageId]);
 
   const selectPauseMode = (value: boolean) => {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -147,6 +143,7 @@ export const ListenMode: React.FC<ListenModeProps> = ({
           <button
             key={String(opt.value)}
             type="button"
+            aria-pressed={pauseForRecall === opt.value}
             onClick={() => selectPauseMode(opt.value)}
             className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
               pauseForRecall === opt.value
@@ -169,7 +166,10 @@ export const ListenMode: React.FC<ListenModeProps> = ({
         </p>
       </div>
 
-      {ttsError && <p className="text-xs text-red-400">{ttsError}</p>}
+      {ttsError && <div role="alert" className="text-sm text-[var(--danger)]">
+        <p>{ttsError}</p>
+        {onReadInstead && <button type="button" className="text-accent font-semibold" onClick={onReadInstead}>Read instead</button>}
+      </div>}
 
       <div className="flex items-center justify-center gap-5 py-1">
         <button
@@ -197,7 +197,11 @@ export const ListenMode: React.FC<ListenModeProps> = ({
               setRecallPhase(false);
               setAnswerShown(false);
               setCurrentIteration(1);
-              setIsPlaying(true);
+              if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+                setTtsError('Text-to-speech is unavailable in this browser.');
+              } else {
+                setIsPlaying(true);
+              }
             }
           }}
           aria-label={isPlaying ? 'Stop playback' : 'Play verse'}
@@ -262,6 +266,7 @@ export const ListenMode: React.FC<ListenModeProps> = ({
       <div>
         <button
           type="button"
+          aria-expanded={optionsExpanded}
           onClick={() => setOptionsExpanded(e => !e)}
           className="inline-flex items-center gap-1 text-xs font-semibold text-secondary hover:text-primary"
         >
@@ -301,7 +306,7 @@ export const ListenMode: React.FC<ListenModeProps> = ({
                     : 'bg-card-elevated border-card-border text-primary'
                 }`}
               >
-                Hide text
+                {hideText ? "Show text" : "Hide text"}
               </button>
             </div>
 

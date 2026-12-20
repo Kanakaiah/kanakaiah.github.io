@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
@@ -34,7 +34,7 @@ type Direction = 'number-to-word' | 'word-to-number' | 'plate-to-word';
 const DIRECTIONS: { id: Direction; label: string }[] = [
   { id: 'number-to-word', label: 'Number → Word' },
   { id: 'word-to-number', label: 'Word → Number' },
-  { id: 'plate-to-word', label: 'Plate → Word' },
+  { id: 'plate-to-word', label: 'Picture → Word' },
 ];
 
 const DIRECTION_TO_LOG: Record<Direction, AnchorDirection> = {
@@ -140,12 +140,15 @@ export const AnchorDrill: React.FC<{
   const queue = sessionQueue ?? resolvedQueue;
   const current = queue[index];
 
-  useEffect(() => {
+  const promptKey = [index, direction, current?.bookId, current?.chapter].join(':');
+  const [lastPrompt, setLastPrompt] = useState(promptKey);
+  if (promptKey !== lastPrompt) {
+    setLastPrompt(promptKey);
     setTypedInput('');
     setRevealed(false);
     setJudgement(null);
     setImgErr(false);
-  }, [index, direction, current?.bookId, current?.chapter]);
+  }
 
   const bookOptions = useMemo(
     () =>
@@ -248,19 +251,19 @@ export const AnchorDrill: React.FC<{
   };
 
   const selectedBookLabel =
-    bookOptions.find(b => b.id === pickedBookId)?.label || 'All books';
+    bookOptions.find(b => b.id === (pickedBookId ?? (sweepBookIds?.length === 1 ? sweepBookIds[0] : undefined)))?.label || 'All books';
   const selectedDirLabel =
-    DIRECTIONS.find(d => d.id === direction)?.label || 'Number → Word';
+    DIRECTIONS.find(d => d.id === effectiveDirection)?.label || 'Number → Word';
 
   const imgPath = current ? `/chapters/${current.bookId}/ch${current.chapter}.png` : '';
   const plateEl = (
-    <div className="w-full max-w-[420px] aspect-[1.7] rounded-2xl overflow-hidden bg-card-elevated border border-card-border flex items-center justify-center">
+    <div className="w-full max-w-[520px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-card-elevated border border-card-border flex items-center justify-center">
       {!imgErr ? (
         <img
           src={imgPath}
           alt={revealed ? `${current?.bookName} ${current?.chapter}` : 'Chapter illustration cue'}
           onError={() => setImgErr(true)}
-          className="w-full h-full object-cover object-top"
+          className="w-full h-full object-cover"
         />
       ) : (
         <span className="text-5xl font-heading font-bold text-muted/30">
@@ -273,12 +276,12 @@ export const AnchorDrill: React.FC<{
   return (
     <div className="max-w-xl mx-auto w-full px-5 py-6 flex flex-col gap-4 pb-20">
       <PracticeHeader
-        title="Chapter anchors"
-        subtitle="Connect each chapter with its anchor word."
+        title="Chapter themes"
+        subtitle="Connect each chapter with its word or picture."
         index={index}
         total={isFinished ? 0 : queue.length}
         onExit={onExit}
-        exitLabel="Back to verse practice"
+        exitLabel="Back to Practice"
       />
 
       {/* Book Selector Dropdown */}
@@ -340,10 +343,10 @@ export const AnchorDrill: React.FC<{
       {isFinished || !current ? (
         <div className="rounded-2xl bg-card border border-card-border p-6 flex flex-col gap-4 text-center items-center mt-2">
           <h2 className="text-2xl font-heading font-bold text-primary">
-            {queue.length === 0 ? 'No chapter anchors due' : 'Anchor practice complete'}
+            {queue.length === 0 ? 'No chapter themes due' : 'Chapter practice complete'}
           </h2>
           <p className="text-sm text-secondary max-w-sm">
-            Pick a book above to drill its chapter chain, or return to verses.
+            Choose a book above to practice its chapters.
           </p>
           <div className="flex flex-col sm:flex-row gap-2.5 w-full">
             {queue.length > 0 && (
@@ -360,7 +363,7 @@ export const AnchorDrill: React.FC<{
               onClick={onExit}
               className="flex-1 min-h-[48px] rounded-2xl border border-card-border text-secondary hover:text-primary font-semibold text-sm"
             >
-              Back to verses
+              Back to Practice
             </button>
           </div>
         </div>
@@ -440,6 +443,7 @@ export const AnchorDrill: React.FC<{
                     : 'Anchor word'}
                 </span>
                 <input
+                  autoComplete="off" autoCorrect="off" spellCheck={false}
                   type="text"
                   inputMode={
                     effectiveDirection === 'word-to-number' ? 'numeric' : 'text'
@@ -472,7 +476,7 @@ export const AnchorDrill: React.FC<{
                 onClick={handleReveal}
                 className="w-full min-h-[48px] rounded-2xl border border-card-border text-primary font-semibold text-sm hover:border-accent/50 transition-colors"
               >
-                Show anchor
+                {effectiveDirection === 'word-to-number' ? 'Show chapter' : 'Show anchor'}
               </button>
             </div>
           ) : (
@@ -481,10 +485,10 @@ export const AnchorDrill: React.FC<{
                 <p
                   className={`text-sm font-bold ${
                     judgement.verdict === 'correct'
-                      ? 'text-emerald-400'
+                      ? 'text-[var(--success)]'
                       : judgement.verdict === 'near'
-                      ? 'text-amber-400'
-                      : 'text-red-400'
+                      ? 'text-[var(--warning)]'
+                      : 'text-[var(--danger)]'
                   }`}
                 >
                   {judgement.verdict === 'correct'

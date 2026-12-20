@@ -1,11 +1,11 @@
 {
   "name": "Remora",
   "short_name": "Remora",
-  "description": "An immersive and beautifully designed Bible memory app.",
+  "description": "Read Scripture, save passages and review from memory.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0c0a08",
-  "theme_color": "#0c0a08",
+  "background_color": "#101c20",
+  "theme_color": "#101c20",
   "icons": [
     {
       "src": "icon.png",

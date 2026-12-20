@@ -1,0 +1,180 @@
+.remora-shell {
+  display: flex;
+  flex-direction: column;
+  height: var(--app-height);
+  overflow: hidden;
+  background: var(--bg-color);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+.app-destinations {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  order: 2;
+  flex: none;
+  z-index: 30;
+  padding-block: 5px max(5px, env(safe-area-inset-bottom, 0px));
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  border-top: 1px solid var(--outline-variant);
+}
+
+.app-destinations a {
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font: 500 min(0.75rem, max(12px, 4.8vw))/1.35 var(--font-primary);
+  overflow-wrap: anywhere;
+}
+.app-destinations a span {
+  display: grid;
+  place-items: center;
+  width: min(64px, 88%);
+  border-radius: 999px;
+  height: 32px;
+}
+.app-destinations a[aria-current] { font-weight: 600; color: var(--text-primary); }
+.app-destinations a:hover span { background: var(--card-hover); }
+.app-destinations a[aria-current] span { background: var(--primary-container); color: var(--on-primary-container); }
+@media (min-width: 960px) {
+  .remora-shell { flex-direction: row; }
+  .app-destinations {
+    width: clamp(96px, 6.75rem, 180px);
+    order: 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    overflow-y: auto;
+    padding-top: max(24px, env(safe-area-inset-top, 0px));
+    border-top: 0;
+    border-right: 1px solid var(--outline-variant);
+    gap: 14px;
+  }
+}
+
+:where(button, select, [role="button"]):not(:disabled) { cursor: pointer; }
+:where(button, label, h1, h2, h3) { overflow-wrap: anywhere; }
+:where(button, a) > svg { flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.today-page {
+  margin-inline: auto;
+  max-width: 960px;
+  padding-block: 16px 28px;
+  display: grid;
+  gap: 20px;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.today-page > header, .review-title, .reading-caption, .today-shortcuts button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.today-page > header div, .review-title h2 { flex: 1; }
+.today-page > header button, .review-title button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.today-page > header p { font-size: 0.875rem; line-height: 1.57; color: var(--text-secondary); }
+.destination-title { font: 400 min(2.25rem, 12vw)/1.22 var(--font-heading); }
+@container (max-width: 21rem) {
+  .today-page > header { display: grid; grid-template-columns: 1fr auto auto; }
+  .today-page > header div { display: contents; }
+  .today-page > header p { grid-column: 1 / -1; grid-row: 2; }
+}
+.today-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+@container (min-width: 38rem) {
+  .today-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.review-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.review-title h2 { font: 400 1.625rem/1.31 var(--font-heading); }
+.review-title button { margin: -6px -8px -6px 0; }
+.review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.review-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  color: var(--primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.review-actions .start-review { background: var(--primary); color: var(--on-primary); min-height: 52px; padding-inline: 22px; }
+.review-actions .start-review:hover { background: var(--accent-hover); }
+.review-panel label {
+  font-size: 0.875rem;
+  display: grid;
+  gap: 5px;
+  font-weight: 500;
+}
+.review-panel select { width: 100%; min-height: 48px; padding-inline: 12px; color: var(--text-primary); background: var(--card-bg); border-radius: 12px; }
+.reading-card h2 { font-size: 1.375rem; font-weight: 500; line-height: 1.27; margin-bottom: 10px; }
+.reading-card button {
+  display: block;
+  text-align: start;
+  width: 100%;
+  border-radius: 22px;
+  background: var(--surface-container);
+  overflow: hidden;
+}
+.reading-card img, .reading-fallback { width: 100%; height: 140px; object-fit: cover; object-position: 50% 36%; }
+.reading-fallback { display: grid; place-items: center; background: var(--card-bg-elevated); color: var(--accent); }
+.reading-caption { gap: 10px; padding: 12px 18px; font: 400 1.5rem/1.33 var(--font-heading); }
+.reading-caption small, .today-shortcuts small { display: block; color: var(--text-secondary); font: 500 .875rem/1.43 var(--font-primary); }
+.today-shortcuts button { width: 100%; min-height: 58px; text-align: start; gap: 14px; padding: 10px 12px; border-radius: 16px; font-weight: 500; }
+.today-shortcuts small, .today-shortcuts svg:last-child { margin-inline-start: auto; }
+.today-shortcuts small + svg { margin-inline-start: 0; }
+.today-shortcuts svg, .reading-caption svg { color: var(--primary); flex: none; }
+.today-page button:not(.start-review):hover { background: var(--card-hover); }
+@media (max-width: 380px) {
+  .today-shortcuts button { padding-inline: 4px; gap: 8px; }
+}
+
+.scripture-text {
+  font-family: var(--scripture-font);
+  font-size: var(--scripture-size);
+  line-height: var(--scripture-leading);
+  overflow-wrap: anywhere;
+}
+.settings-panel h2 { font-size: min(1.125rem, 8vw); color: var(--accent); font-weight: 500; }
+.settings-panel { container-type: inline-size; }
+@container (max-width: 17rem) {
+  .settings-panel :is(.p-4, .p-3) { padding: 12px; }
+  .settings-panel section > div:first-child > div, .settings-panel .w-9 { display: none; }
+  .settings-panel .p-4:has(> [role=switch]) { flex-wrap: wrap; }
+  .settings-panel .p-4:has(> [role=switch]) > div { flex: 1 1 120px; }
+}
+.settings-panel h3 { font-size: 1rem; font-weight: 500; }
+.settings-panel p { font-size: .875rem; line-height: 1.5; }
+.settings-panel :is(button, p, label) { white-space: normal; overflow-wrap: anywhere; }
+.settings-panel .palette-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr)); }

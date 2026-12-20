@@ -29,25 +29,14 @@ export const Switch: React.FC<SwitchProps> = ({
         e.stopPropagation();
         if (!disabled) onChange(!checked);
       }}
-      className={`
-        relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-200
-        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card
-        disabled:opacity-50 disabled:pointer-events-none cursor-pointer
-        ${checked
-          ? 'bg-accent border-accent'
-          : 'bg-card-elevated border-card-border-hover'}
-        ${className}
-      `}
+      className={`relative inline-flex h-[48px] w-[52px] shrink-0 items-center justify-center rounded-full disabled:opacity-50 ${className}`}
     >
-      <span
-        aria-hidden="true"
-        className={`
-          inline-block h-5 w-5 rounded-full shadow-sm transition-transform duration-200
-          ${checked
-            ? 'translate-x-[22px] bg-on-accent'
-            : 'translate-x-[3px] bg-muted'}
-        `}
-      />
+      <span aria-hidden="true" className={`flex items-center w-[52px] h-[32px] rounded-full border transition-colors ${checked
+        ? 'border-accent bg-accent' : 'bg-card-elevated border-card-border-hover'}`}>
+        <span className={`block rounded-full transition-transform ${checked
+          ? 'size-[24px] translate-x-[23px] bg-on-accent'
+          : 'size-[16px] translate-x-[7px] bg-muted'}`} />
+      </span>
     </button>
   );
 };

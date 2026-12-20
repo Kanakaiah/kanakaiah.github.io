@@ -1,17 +1,17 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { X, AlignLeft, Trash2, BookOpen, Plus, Check, ArrowLeft, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import type { Verse } from '../../types/models';
-import { Modal } from '../ui/Modal';
-import { Button } from '../ui/Button';
-import { OT_BOOKS } from '../../data/otBooks';
-import { NT_BOOKS } from '../../data/ntBooks';
-import { readerPath } from '../../utils/readerRoute';
 import { useApp } from '../../context/AppContext';
-import { useToast } from '../../context/ToastContext';
+import { useNow } from '../../utils/useNow';
+import { parseVerseRef } from '../../utils/verseText';
 import { TRANSLATION_OPTIONS } from '../../data/bibleMap';
-
-const ALL_BOOKS = [...OT_BOOKS, ...NT_BOOKS];
+import { useReadingNavigation } from '../guides/useReadingNavigation';
+import { scriptureStyle } from '../guides/scriptureStyle';
+import { Modal } from '../ui/Modal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Button } from '../ui/Button';
+import { CollectionCreator } from './CollectionControls';
+import { editionLabel, nextReview, visibleRef } from './passages';
 
 interface VerseDetailModalProps {
   verse: Verse;
@@ -23,201 +23,96 @@ interface VerseDetailModalProps {
   onPrev?: () => void;
 }
 
-export const VerseDetailModal: React.FC<VerseDetailModalProps> = ({ verse, isOpen, onClose, onPractice, onDelete, onNext, onPrev }) => {
-  const navigate = useNavigate();
+export function VerseDetailModal({ verse, isOpen, onClose, onPractice, onDelete, onNext, onPrev }: VerseDetailModalProps) {
+  const { openReading } = useReadingNavigation();
   const { state, dispatch } = useApp();
-  const { showToast } = useToast();
+  const now = useNow();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [isAddingGroup, setIsAddingGroup] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
-
-  const handleCreateGroup = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newGroupName.trim()) return;
-    const newTopic = { id: crypto.randomUUID(), name: newGroupName.trim() };
-    dispatch({ type: 'ADD_TOPIC', payload: newTopic });
-    dispatch({ type: 'TOGGLE_VERSE_TOPIC', payload: { verseId: verse.id, topicId: newTopic.id } });
-    setNewGroupName('');
-    setIsAddingGroup(false);
-  };
-
-  const handleClose = () => {
-    setConfirmingDelete(false);
-    onClose();
-  };
-
-  const handleGoTo = () => {
-    // Parse verse.ref, e.g. "1 Kings 18:1", "1 John 2:3", "John 3:16"
-    const match = verse.ref.match(/^(.+?)\s+(\d+):(\d+)/);
-    if (match) {
-      const bookName = match[1];
-      const chapter = match[2];
-      const verseNum = match[3];
-      const book = ALL_BOOKS.find(b => b.name.toLowerCase() === bookName.toLowerCase());
-      
-      // If this verse uses a translation the Chapter Reader supports, switch the reader 
-      // to it automatically before navigating so they see context in the same version.
-      const validTranslation = TRANSLATION_OPTIONS.find(
-        opt => opt.value.toLowerCase() === verse.translation.toLowerCase()
-      );
-      if (validTranslation) {
-        dispatch({ 
-          type: 'UPDATE_SETTINGS', 
-          payload: { bibleVersion: validTranslation.value as any } 
-        });
-      }
-
-      // The verse now rides in the path, and the reader scrolls to and flashes it. The
-      // old ?highlightVerse= form landed on the chapter and then did nothing with it.
-      const path = book && readerPath(book.id, parseInt(chapter, 10), parseInt(verseNum, 10));
-      if (path) {
-        onClose();
-        navigate(path);
-      } else {
-        showToast('Could not locate this book in the reader.', 'error');
-      }
-    }
-  };
-
-  const masteryPct = Math.min(100, Math.round((verse.sm2.repetition / 6) * 100));
-
-  // Format next review date nicely
-  const nextReviewStr = new Date(verse.sm2.nextDueDate).toLocaleDateString(undefined, {
-    weekday: 'short', month: 'short', day: 'numeric'
-  });
+  const [creating, setCreating] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+  const parsed = parseVerseRef(verse.ref);
+  const edition = TRANSLATION_OPTIONS.find(option => option.value === verse.translation?.toUpperCase())?.value;
+  const ref = visibleRef(verse);
+  const toggle = (topicId: string) => dispatch({ type: 'TOGGLE_VERSE_TOPIC', payload: { verseId: verse.id, topicId } });
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} variant="dialog" size="sm" showCloseButton={false}>
-      <div className="relative p-6 overflow-y-auto">
-        <div className="absolute right-3 top-3 flex items-center gap-0.5">
-          <button
-            onClick={onPrev}
-            disabled={!onPrev}
-            className="p-2 text-secondary hover:text-primary hover:bg-card-hover rounded-md transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
-            aria-label="Previous verse"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <button
-            onClick={onNext}
-            disabled={!onNext}
-            className="p-2 text-secondary hover:text-primary hover:bg-card-hover rounded-md transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
-            aria-label="Next verse"
-          >
-            <ArrowRight className="w-4 h-4" />
-          </button>
-          <div className="w-px h-4 bg-card-border mx-1" />
-          <button
-            onClick={handleClose}
-            className="p-2 text-secondary hover:text-primary hover:bg-card-hover rounded-md transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <Modal isOpen={isOpen} onClose={onClose} title={ref} variant="sheet" zIndexClass="z-[75]">
+      <div className="px-5 pb-6 space-y-4 [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap gap-2 items-center">
+          <span className="text-sm text-accent font-semibold flex-1">{editionLabel(verse.translation)}</span>
+          <Button variant="ghost" size="icon" className="size-12" onClick={onPrev} disabled={!onPrev} aria-label="Previous passage">
+            <ArrowLeft size={22} aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon" className="size-12" onClick={onNext} disabled={!onNext} aria-label="Next passage">
+            <ArrowRight size={22} aria-hidden />
+          </Button>
         </div>
-
-        <div className="flex flex-col gap-6 pt-2">
-          <div>
-            <h2 className="text-2xl font-heading font-bold text-primary">{verse.ref}</h2>
-            <p className="text-sm font-bold text-accent">{verse.translation}</p>
-          </div>
-
-          <p className="text-primary leading-relaxed text-lg font-serif whitespace-pre-wrap">{verse.text}</p>
-
-          <div className="border-t border-card-border pt-4">
-            <span className="text-xs font-semibold text-muted uppercase tracking-wider mb-2 block">Groups</span>
-            <div className="flex flex-wrap gap-2">
-              {state.topics?.map(topic => {
-                const isActive = verse.topicIds?.includes(topic.id);
-                return (
-                  <button
-                    key={topic.id}
-                    onClick={() => dispatch({ type: 'TOGGLE_VERSE_TOPIC', payload: { verseId: verse.id, topicId: topic.id } })}
-                    className={`text-[0.8125rem] px-3 py-1 rounded-full font-medium transition-colors border ${isActive ? 'bg-accent/15 text-accent border-accent/30' : 'bg-transparent text-secondary border-card-border hover:border-accent/50'}`}
-                  >
-                    {topic.name}
-                  </button>
-                );
-              })}
-              
-              {isAddingGroup ? (
-                <form onSubmit={handleCreateGroup} className="flex items-center gap-1">
-                  <input
-                    type="text"
-                    value={newGroupName}
-                    onChange={(e) => setNewGroupName(e.target.value)}
-                    placeholder="New group..."
-                    className="text-[0.8125rem] px-3 py-1 rounded-full bg-card border border-accent text-primary focus:outline-none w-28"
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') setIsAddingGroup(false);
-                    }}
-                    onBlur={() => {
-                      if (!newGroupName.trim()) setIsAddingGroup(false);
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newGroupName.trim()}
-                    className="p-1 rounded-full text-accent hover:bg-accent/10 disabled:opacity-50 transition-colors"
-                    aria-label="Save group"
-                  >
-                    <Check className="w-4 h-4" />
-                  </button>
-                </form>
-              ) : (
-                <button
-                  onClick={() => setIsAddingGroup(true)}
-                  className="text-[0.8125rem] px-3 py-1 rounded-full font-medium transition-colors border bg-transparent text-secondary border-card-border border-dashed hover:border-solid hover:border-accent hover:text-accent flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> New Group
+        <p className="whitespace-pre-wrap" style={scriptureStyle(state.settings)}>{verse.text || 'Text unavailable in this edition'}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" className="min-h-12" onClick={onPractice}>Practice</Button>
+          <Button className="gap-2 min-h-12" disabled={!parsed} onClick={() => {
+            if (parsed) openReading(parsed.bookId, parsed.chapter, parsed.verses[0], edition);
+          }}>
+            <BookOpen size={18} aria-hidden />Read in chapter
+          </Button>
+        </div>
+        {!parsed && <p className="text-sm text-secondary">This reference could not be matched to a chapter.</p>}
+        <section className="pt-4 border-t border-card-border space-y-3">
+          <h3 className="font-semibold">Collections</h3>
+          <div className="flex flex-wrap gap-2">
+            {state.topics?.map(topic => {
+              const selected = !!verse.topicIds?.includes(topic.id);
+              return (
+                <button key={topic.id} type="button" aria-pressed={selected} onClick={() => toggle(topic.id)}
+                  className={'min-h-12 max-w-full flex gap-2 items-center border rounded-xl py-2 px-3 text-sm font-medium ' +
+                    (selected ? 'border-transparent bg-[var(--primary-container)] text-[var(--on-primary-container)]' : 'border-card-border hover:bg-card-hover')}>
+                  {selected && <Check size={18} className="shrink-0" aria-hidden />}<span>{topic.name}</span>
                 </button>
-              )}
-            </div>
+              );
+            })}
+            {!creating && (
+              <Button variant="secondary" className="min-h-12 gap-1" onClick={() => setCreating(true)}>
+                <Plus size={18} aria-hidden /> New collection
+              </Button>
+            )}
           </div>
-
-          <div className="grid grid-cols-3 gap-3 border-t border-card-border pt-6">
-            <div className="flex flex-col items-center">
-              <span className="text-xl font-bold font-heading text-primary">{masteryPct}%</span>
-              <span className="text-xs text-secondary font-medium">Mastery</span>
-            </div>
-            <div className="flex flex-col items-center border-l border-card-border">
-              <span className="text-xl font-bold font-heading text-primary">{verse.attempts || 0}</span>
-              <span className="text-xs text-secondary font-medium">Attempts</span>
-            </div>
-            <div className="flex flex-col items-center border-l border-card-border">
-              <span className="text-sm font-bold font-heading text-primary mt-1 text-center leading-tight">{nextReviewStr}</span>
-              <span className="text-xs text-secondary font-medium mt-auto">Review</span>
-            </div>
-          </div>
-
-          {confirmingDelete ? (
-            <div className="flex flex-col gap-3 pt-2 p-4 rounded-lg bg-red-500/10 border border-red-500/30">
-              <p className="text-sm font-bold text-red-500 text-center">Are you sure you want to delete this verse?</p>
-              <div className="flex gap-3">
-                <Button variant="secondary" onClick={() => setConfirmingDelete(false)} className="flex-1">
-                  Cancel
-                </Button>
-                <Button variant="danger" onClick={() => { setConfirmingDelete(false); onDelete(); }} className="flex-1">
-                  <Trash2 className="w-4 h-4 mr-2" /> Confirm
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex gap-3 pt-2">
-              <Button variant="secondary" onClick={handleGoTo} className="flex-1">
-                <AlignLeft className="w-4 h-4 mr-2" /> Context
-              </Button>
-              <Button onClick={() => { onClose(); onPractice(); }} className="flex-[2]">
-                <BookOpen className="w-4 h-4 mr-2" /> Practice
-              </Button>
-              <Button variant="danger" onClick={() => setConfirmingDelete(true)}>
-                <Trash2 className="w-4 h-4" />
-              </Button>
-            </div>
+          {creating && (
+            <CollectionCreator onCancel={() => setCreating(false)} onChoose={id => {
+              if (!verse.topicIds?.includes(id)) toggle(id);
+              setCreating(false);
+            }} />
           )}
+        </section>
+        <div className="border-t border-card-border pt-2">
+          <button type="button" aria-expanded={showReview} onClick={() => setShowReview(!showReview)}
+            className="min-h-12 text-accent text-sm font-semibold inline-flex items-center gap-2">
+            {showReview ? 'Hide review details' : 'Review details'}
+            <ChevronDown aria-hidden size={18} className={showReview ? 'rotate-180' : ''} />
+          </button>
+          {showReview && (
+            <dl className="grid gap-2 py-2 text-sm text-secondary">
+              {[
+                ['Mastery', Math.min(100, Math.round((verse.sm2.repetition / 6) * 100)) + '%'],
+                ['Attempts', String(verse.attempts || 0)],
+                ['Reviews', String(verse.sm2.repetition)],
+                ['Interval', verse.sm2.interval + (verse.sm2.interval === 1 ? ' day' : ' days')],
+                ['Next review', nextReview(new Date(verse.sm2.nextDueDate), now)],
+              ].map(([label, value]) => (
+                <div key={label} className="flex flex-wrap justify-between gap-2">
+                  <dt>{label}</dt><dd className="text-primary font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <button type="button" className="min-h-12 flex items-center gap-2 text-danger text-sm font-semibold"
+            onClick={() => setConfirmingDelete(true)}>
+            <Trash2 size={18} aria-hidden /> Delete passage
+          </button>
         </div>
       </div>
+      <ConfirmDialog isOpen={confirmingDelete} title={'Delete ' + ref + '?'}
+        description="This deletes the passage from Saved and all its collections, including its practice progress."
+        confirmLabel="Delete passage" onCancel={() => setConfirmingDelete(false)} onConfirm={onDelete} />
     </Modal>
   );
-};
+}

@@ -148,12 +148,12 @@ export const ChainDrill: React.FC<{
         className="flex items-center justify-between px-4 sm:px-5 pb-3.5 border-b border-card-border shrink-0"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        <button type="button" onClick={onClose} className="min-w-[44px] min-h-[44px] -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors" aria-label="Close drill">
+        <button type="button" onClick={onClose} className="min-w-12 min-h-12 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors" aria-label="Close drill">
           <X className="w-5 h-5 text-secondary" />
         </button>
         <div className="flex flex-col items-center">
           <span className="text-sm font-bold text-primary tracking-wide truncate max-w-[60vw]">{label}</span>
-          <span className="text-[0.625rem] text-muted uppercase tracking-widest">
+          <span className="text-xs text-muted uppercase tracking-widest">
             {finished ? 'Chain complete' : `Link ${position + 1} of ${chain.length}`}
           </span>
         </div>
@@ -189,10 +189,10 @@ export const ChainDrill: React.FC<{
               through it, so a miss here costs more than one answer. */}
           {correctCount < chain.length && (
             <div className="w-full max-w-sm flex flex-col gap-1.5">
-              <span className="text-[0.625rem] font-bold uppercase tracking-widest text-muted">Broke the chain</span>
+              <span className="text-xs font-bold uppercase tracking-widest text-muted">Broke the chain</span>
               <div className="flex flex-wrap gap-1.5 justify-center">
                 {chain.map((link, i) => !results[i] && (
-                  <span key={link.ch} className="text-[0.6875rem] font-bold px-2 py-1 rounded-md bg-red-500/10 text-red-400 border border-red-500/20">
+                  <span key={link.ch} className="text-xs font-bold px-2 py-1 rounded-md bg-[var(--danger-soft)] text-[var(--danger)] border border-red-500/20">
                     {link.ch} {link.word}
                   </span>
                 ))}
@@ -213,7 +213,7 @@ export const ChainDrill: React.FC<{
         <div className="flex-1 flex flex-col items-center justify-center px-6 gap-6 text-center">
           {/* What came before is the cue — that is what a chain is. */}
           <div className="flex flex-col items-center gap-1">
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest text-muted">
+            <span className="text-xs font-bold uppercase tracking-widest text-muted">
               {position === 0 ? 'Chain starts' : 'After'}
             </span>
             <span className="text-lg font-heading font-bold text-secondary tracking-wide">
@@ -221,7 +221,7 @@ export const ChainDrill: React.FC<{
             </span>
           </div>
 
-          <span className="text-[0.625rem] text-muted">↓</span>
+          <span className="text-xs text-muted">↓</span>
 
           <div className="flex flex-col items-center gap-2">
             <span className="text-4xl font-heading font-bold text-accent tabular-nums">{current.ch}</span>
@@ -243,13 +243,13 @@ export const ChainDrill: React.FC<{
             <div className="w-full max-w-xs grid grid-cols-2 gap-2">
               <button
                 onClick={() => mark(false)}
-                className="py-3 rounded-md bg-red-500/10 text-red-500 border border-red-500/20 font-bold text-sm hover:bg-red-500/20 transition-colors active:scale-95"
+                className="py-3 rounded-md bg-[var(--danger-soft)] text-[var(--danger)] border border-red-500/20 font-bold text-sm hover:bg-red-500/20 transition-colors active:scale-95"
               >
                 Missed
               </button>
               <button
                 onClick={() => mark(true)}
-                className="py-3 rounded-md bg-green-500/10 text-green-500 border border-green-500/20 font-bold text-sm hover:bg-green-500/20 transition-colors active:scale-95 flex items-center justify-center gap-1.5"
+                className="py-3 rounded-md bg-[var(--success-soft)] text-[var(--success)] border border-green-500/20 font-bold text-sm hover:bg-green-500/20 transition-colors active:scale-95 flex items-center justify-center gap-1.5"
               >
                 <Check className="w-4 h-4" /> Had it
               </button>

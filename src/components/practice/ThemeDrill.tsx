@@ -197,7 +197,7 @@ export const ThemeDrill: React.FC<{ onExit: () => void }> = ({ onExit }) => {
         index={index}
         total={isFinished ? 0 : pool.length}
         onExit={onExit}
-        exitLabel="Back to Today"
+        exitLabel="Back to Practice"
       />
 
       <div className="flex flex-wrap gap-2">
@@ -205,6 +205,7 @@ export const ThemeDrill: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           <button
             key={opt.id}
             type="button"
+            aria-pressed={scope === opt.id}
             onClick={() => changeScope(opt.id)}
             className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
               scope === opt.id
@@ -246,20 +247,20 @@ export const ThemeDrill: React.FC<{ onExit: () => void }> = ({ onExit }) => {
               onClick={onExit}
               className="flex-1 min-h-[48px] rounded-2xl border border-card-border text-secondary hover:text-primary font-semibold text-sm"
             >
-              Back to Today
+              Back to Practice
             </button>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-4">
           {(revealed || withCue) && (
-            <div className="w-full h-52 rounded-2xl overflow-hidden bg-card-elevated border border-card-border flex items-center justify-center">
+            <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden bg-card-elevated border border-card-border flex items-center justify-center">
               {!imgErr ? (
                 <img
                   src={current.image}
                   alt={`${displayName} cover`}
                   onError={() => setImgErr(true)}
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-full object-cover"
                 />
               ) : (
                 <span className="text-4xl font-heading font-bold text-muted/30">
@@ -276,7 +277,7 @@ export const ThemeDrill: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           {revealed ? (
             <div className="flex flex-col gap-4">
               <div className="rounded-2xl bg-card-elevated border border-card-border p-5 flex flex-col gap-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-accent">
+                <span className="text-xs font-bold uppercase tracking-wider text-accent">
                   Book theme
                 </span>
                 <p className="text-2xl font-heading font-extrabold text-primary">

@@ -24,7 +24,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={errorId}
           className={`
-            w-full min-h-[44px] h-11 px-4 rounded-xl bg-card-elevated border text-sm shadow-sm
+            w-full min-h-[48px] h-11 px-4 rounded-xl bg-card-elevated border text-sm shadow-sm
             focus:outline-none focus:ring-2 focus:ring-accent/35 focus:border-accent
             transition-colors duration-200 text-primary placeholder:text-muted
             ${error ? 'border-danger focus:ring-danger/35' : 'border-card-border hover:border-card-border-hover'}

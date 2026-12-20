@@ -1,7 +1,7 @@
 import React, { useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { useFocusTrap } from '../../utils/useFocusTrap';
+import { isTopTrap, useFocusTrap } from '../../utils/useFocusTrap';
 
 /** Reference-counted body scroll lock so nested modals never prematurely unlock scroll. */
 let activeScrollLocks = 0;
@@ -80,7 +80,8 @@ export const Modal: React.FC<ModalProps> = ({
     if (!isOpen) return;
     if (lockScroll) acquireScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented && isTopTrap(trapRef.current)) {
+        e.preventDefault();
         e.stopPropagation();
         onClose();
       }
@@ -90,7 +91,7 @@ export const Modal: React.FC<ModalProps> = ({
       if (lockScroll) releaseScrollLock();
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose, lockScroll]);
+  }, [isOpen, onClose, lockScroll, trapRef]);
 
   if (!isOpen) return null;
 
@@ -119,12 +120,12 @@ export const Modal: React.FC<ModalProps> = ({
             {icon}
             <div className="min-w-0">
               {title && (
-                <h2 id={titleId} className="text-lg font-heading font-bold text-primary truncate">
+                <h2 id={titleId} className="text-lg font-heading font-bold text-primary [overflow-wrap:anywhere]">
                   {title}
                 </h2>
               )}
               {subtitle && (
-                <p id={subtitleId} className="text-xs sm:text-sm text-secondary truncate">
+                <p id={subtitleId} className="text-xs sm:text-sm text-secondary [overflow-wrap:anywhere]">
                   {subtitle}
                 </p>
               )}
@@ -134,7 +135,7 @@ export const Modal: React.FC<ModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
+              className="min-w-[48px] min-h-[48px] -mr-2 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors shrink-0"
               aria-label="Close"
             >
               <X className="w-5 h-5 text-secondary" />
@@ -199,11 +200,11 @@ export const Modal: React.FC<ModalProps> = ({
               <div className="flex items-center gap-3 min-w-0 pt-0.5">
                 {icon}
                 <div className="min-w-0">
-                  <h2 id={titleId} className="text-lg font-heading font-bold text-primary leading-tight truncate">
+                  <h2 id={titleId} className="text-lg font-heading font-bold text-primary leading-tight [overflow-wrap:anywhere]">
                     {title}
                   </h2>
                   {subtitle && (
-                    <p id={subtitleId} className="text-xs text-secondary mt-0.5 truncate">
+                    <p id={subtitleId} className="text-xs text-secondary mt-0.5 [overflow-wrap:anywhere]">
                       {subtitle}
                     </p>
                   )}
@@ -213,7 +214,7 @@ export const Modal: React.FC<ModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-w-[44px] min-h-[44px] -mr-2 -my-1 rounded-xl flex items-center justify-center text-secondary hover:text-primary hover:bg-card-hover transition-colors shrink-0"
+                  className="min-w-[48px] min-h-[48px] -mr-2 -my-1 rounded-xl flex items-center justify-center text-secondary hover:text-primary hover:bg-card-hover transition-colors shrink-0"
                   aria-label="Close"
                 >
                   <X className="w-5 h-5" />

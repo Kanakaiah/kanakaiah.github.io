@@ -73,7 +73,7 @@ export type AppAction =
   | { type: 'RECORD_ACTIVITY' }
   | { type: 'ADD_TOPIC'; payload: { id: string; name: string } }
   | { type: 'RENAME_TOPIC'; payload: { id: string; name: string } }
-  | { type: 'DELETE_TOPIC'; payload: string }
+  | { type: 'DELETE_TOPIC'; payload: string; deletePassageIds?: string[] }
   | { type: 'TOGGLE_VERSE_TOPIC'; payload: { verseId: string; topicId: string } }
   | { type: 'CLEAR_DATA' };
 
@@ -122,9 +122,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         verses: state.verses.filter(v => v.id !== action.payload)
       };
     case 'HYDRATE_VERSES': {
-      const payloadMap = new Map();
+      const payloadMap = new Map<string, Verse>();
       for (const v of action.payload) {
-        payloadMap.set(`${v.ref.toLowerCase()}-${v.translation?.toLowerCase() || 'lsb'}`, v);
+        const key = `${v.ref.toLowerCase()}-${v.translation?.toLowerCase() || 'lsb'}`;
+        const previous = payloadMap.get(key);
+        payloadMap.set(key, previous ? {
+          ...previous,
+          topicIds: [...new Set([...(previous.topicIds || []), ...(v.topicIds || [])])],
+        } : v);
       }
 
       const existingKeys = new Set<string>();
@@ -132,8 +137,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const key = `${v.ref.toLowerCase()}-${v.translation?.toLowerCase() || 'lsb'}`;
         existingKeys.add(key);
         if (payloadMap.has(key)) {
-          const payloadVerse = payloadMap.get(key);
-          const newTopics = payloadVerse.topicIds || [];
+          const newTopics = payloadMap.get(key)?.topicIds || [];
           if (newTopics.length > 0) {
             const currentTopics = v.topicIds || [];
             const mergedTopics = Array.from(new Set([...currentTopics, ...newTopics]));
@@ -143,10 +147,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return v;
       });
 
-      const uniqueNewVerses = action.payload.filter(v => {
-        const key = `${v.ref.toLowerCase()}-${v.translation?.toLowerCase() || 'lsb'}`;
-        return !existingKeys.has(key);
-      });
+      const uniqueNewVerses = [...payloadMap.entries()]
+        .filter(([key]) => !existingKeys.has(key))
+        .map(([, verse]) => verse);
 
       return {
         ...state,
@@ -161,7 +164,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const newSettings = { ...state.settings, ...action.payload };
       if (action.payload.bibleVersion) {
         const valid = TRANSLATION_OPTIONS.find(opt => opt.value.toLowerCase() === action.payload.bibleVersion?.toLowerCase());
-        if (valid) newSettings.bibleVersion = valid.value as any;
+        if (valid) newSettings.bibleVersion = valid.value as UserSettings['bibleVersion'];
       }
       return { ...state, settings: newSettings };
     }
@@ -408,15 +411,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     case 'DELETE_TOPIC': {
       const topicId = action.payload;
+      // Removing a collection only unfiles its passages. Permanent deletion requires
+      // explicit confirmation, and never removes a passage shared with another collection.
+      const confirmed = new Set(action.deletePassageIds);
       return {
         ...state,
         topics: (state.topics || []).filter(t => t.id !== topicId),
-        verses: state.verses.filter(v => {
-          // If the verse doesn't have this topic, keep it
-          if (!v.topicIds || !v.topicIds.includes(topicId)) return true;
-          // If it DOES have this topic, it should only be kept if it has AT LEAST ONE OTHER topic.
-          return v.topicIds.length > 1;
-        }).map(v => {
+        verses: state.verses.filter(v =>
+          !(confirmed.has(v.id) && v.topicIds?.length === 1 && v.topicIds[0] === topicId)
+        ).map(v => {
           if (v.topicIds?.includes(topicId)) {
             return { ...v, topicIds: v.topicIds.filter(id => id !== topicId) };
           }

@@ -6,12 +6,16 @@ import { ReviewAnswer } from './PracticeFeedback';
 interface SpeechModeProps {
   text: string;
   isEnglish?: boolean;
+  language?: string;
+  onTypeInstead?: () => void;
   onAttempt?: (attempt: { accuracy: number; committed: string }) => void;
 }
 
 export const SpeechMode: React.FC<SpeechModeProps> = ({
   text,
   isEnglish = true,
+  language,
+  onTypeInstead,
   onAttempt,
 }) => {
   const [isListening, setIsListening] = useState(false);
@@ -19,7 +23,7 @@ export const SpeechMode: React.FC<SpeechModeProps> = ({
   const [reviewingTranscript, setReviewingTranscript] = useState(false);
   const [compared, setCompared] = useState(false);
   const [error, setError] = useState('');
-  const [isSupported, setIsSupported] = useState(true);
+  const isSupported = 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognitionRef = useRef<any>(null);
@@ -30,26 +34,15 @@ export const SpeechMode: React.FC<SpeechModeProps> = ({
   }, [transcript]);
 
   useEffect(() => {
-    setIsListening(false);
-    setTranscript('');
-    setReviewingTranscript(false);
-    setCompared(false);
-    setError('');
-  }, [text]);
-
-  useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const win = window as any;
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setIsSupported(false);
-      return;
-    }
+    if (!SpeechRec) return;
 
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.lang = isEnglish ? 'en-US' : 'te-IN';
+    rec.lang = language ?? (isEnglish ? 'en-US' : 'te-IN');
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rec.onresult = (event: any) => {
@@ -57,12 +50,13 @@ export const SpeechMode: React.FC<SpeechModeProps> = ({
       for (let i = 0; i < event.results.length; i++) {
         currentTranscript += event.results[i][0].transcript;
       }
+      transcriptRef.current = currentTranscript;
       setTranscript(currentTranscript);
     };
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rec.onerror = (event: any) => {
-      setError(`Speech recognition error: ${event.error}`);
+      setError(event.error === 'not-allowed' ? 'Allow microphone access to recite, or type your answer.' : 'Could not hear a recording. Try again or type your answer.');
       setIsListening(false);
     };
 
@@ -75,13 +69,14 @@ export const SpeechMode: React.FC<SpeechModeProps> = ({
 
     recognitionRef.current = rec;
     return () => {
+      rec.onresult = rec.onerror = rec.onend = null;
       try {
         rec.stop();
       } catch {
         // Ignore stop errors during cleanup.
       }
     };
-  }, [isEnglish]);
+  }, [isEnglish, language]);
 
   const startReciting = () => {
     setError('');
@@ -208,15 +203,19 @@ export const SpeechMode: React.FC<SpeechModeProps> = ({
         </div>
       )}
 
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
+
+      {onTypeInstead && !isListening && (
+        <button type="button" onClick={onTypeInstead} className="font-semibold text-sm text-accent">Type instead</button>
+      )}
 
       {transcript.trim() && (
         <div className="rounded-xl bg-card-elevated border border-card-border p-4 flex flex-col gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted">
             Live transcript
           </span>
           <p className="text-sm text-primary">{transcript}</p>
-          <span className="text-[11px] text-secondary">
+          <span className="text-xs text-secondary">
             Only the final transcript is checked.
           </span>
         </div>

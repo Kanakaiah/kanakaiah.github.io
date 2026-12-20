@@ -9,20 +9,20 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className = '', variant = 'primary', size = 'md', isLoading, children, type = 'button', ...props }, ref) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-semibold rounded-xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98]';
+      'inline-flex items-center justify-center font-medium rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98]';
 
     const variants = {
       primary: 'bg-accent hover:bg-accent-hover text-on-accent shadow-sm',
       secondary: 'bg-card-elevated border border-card-border hover:border-card-border-hover hover:bg-card-hover text-primary',
       ghost: 'bg-transparent hover:bg-card-hover text-secondary hover:text-primary',
-      danger: 'bg-danger-soft text-danger hover:bg-danger hover:text-white border border-danger/35',
+      danger: 'bg-danger-soft text-danger hover:border-danger border border-danger/35',
     };
 
     const sizes = {
-      sm: 'min-h-[38px] px-3.5 py-1.5 text-xs',
-      md: 'min-h-[44px] px-5 py-2.5 text-sm',
+      sm: 'min-h-[48px] px-3.5 py-1.5 text-xs',
+      md: 'min-h-[48px] px-5 py-2.5 text-sm',
       lg: 'min-h-[52px] px-7 py-3 text-base',
-      icon: 'min-h-[44px] min-w-[44px] p-0',
+      icon: 'min-h-[48px] min-w-[48px] p-0',
     };
 
     return (

@@ -80,14 +80,14 @@ export const ColdCheck: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         className="flex items-center justify-between px-4 sm:px-5 pb-3.5 border-b border-card-border shrink-0"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        <button type="button" onClick={onClose} className="min-w-[44px] min-h-[44px] -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors" aria-label="Close cold check">
+        <button type="button" onClick={onClose} className="min-w-12 min-h-12 -ml-1.5 rounded-xl flex items-center justify-center hover:bg-card-hover transition-colors" aria-label="Close cold check">
           <X className="w-5 h-5 text-secondary" />
         </button>
         <div className="flex flex-col items-center">
           <span className="text-sm font-bold text-primary tracking-wide">Cold check</span>
           {/* Empty means there is no position to report — this said "1 of 0". */}
           {items.length > 0 && (
-            <span className="text-[0.625rem] text-muted uppercase tracking-widest">
+            <span className="text-xs text-muted uppercase tracking-widest">
               {done ? 'Complete' : `${index + 1} of ${items.length}`}
             </span>
           )}
@@ -125,7 +125,7 @@ export const ColdCheck: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </p>
         {/* Said plainly, because it is the reason to trust the number: an unrecorded
             result cannot be gamed, and nothing here has moved the reader's schedule. */}
-        <p className="text-[0.6875rem] text-muted max-w-xs leading-relaxed">
+        <p className="text-xs text-muted max-w-xs leading-relaxed">
           Nothing was scheduled or graded by this. Your intervals are exactly where they were.
         </p>
         <button
@@ -141,7 +141,7 @@ export const ColdCheck: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return shell(
     <>
       <div className="flex-1 flex flex-col items-center justify-center px-6 gap-5 text-center min-h-0 overflow-y-auto">
-        <span className="text-[0.625rem] font-bold uppercase tracking-[0.2em] text-muted">
+        <span className="text-xs font-bold uppercase tracking-[0.2em] text-muted">
           {item.kind === 'verse' ? 'Verse' : item.kind === 'anchor' ? 'Anchor' : 'Theme'}
           {' · '}last recalled {item.coldFor} days ago
         </span>
@@ -173,7 +173,7 @@ export const ColdCheck: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </>
         ) : (
           <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
-            <span className={`text-xs font-bold ${correct.has(item.key) ? 'text-green-500' : 'text-red-400'}`}>
+            <span className={`text-xs font-bold ${correct.has(item.key) ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>
               {correct.has(item.key) ? 'Had it' : 'Gone'}
             </span>
             <p className="text-lg font-serif leading-relaxed text-primary max-w-md">{item.answer}</p>

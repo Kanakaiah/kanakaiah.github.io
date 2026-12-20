@@ -1,7 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Trash2, Palette, Type, Brain, EyeOff, Volume2, AlertTriangle, BookOpen, Layers, Flame } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
+import type { AppState } from '../../types/models';
+import { parseWebBackup, replaceWebProfile } from '../../utils/backup';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -11,10 +13,10 @@ import { activePreset, READING_PRESET_LABELS, READING_PRESETS } from '../../data
 import { TRANSLATION_OPTIONS } from '../../data/bibleMap';
 
 const THEME_OPTIONS = [
-  { value: 'black', label: 'Midnight', swatch: '#0c0a08' },
-  { value: 'dark', label: 'Walnut', swatch: '#1a1613' },
-  { value: 'sepia', label: 'Sepia', swatch: '#f6ecd6' },
-  { value: 'white', label: 'Paper', swatch: '#ffffff' },
+  { value: 'black', label: 'Midnight', swatch: '#101c20' },
+  { value: 'dark', label: 'Walnut', swatch: '#281f1b' },
+  { value: 'sepia', label: 'Sepia', swatch: '#f7eed9' },
+  { value: 'white', label: 'Paper', swatch: '#fafaf5' },
 ];
 
 const FONT_SIZE_OPTIONS = [
@@ -37,6 +39,7 @@ const DAILY_CHAPTER_TARGET_OPTIONS = Array.from({ length: 10 }, (_, i) => {
 
 interface SettingsDrawerProps {
   isOpen: boolean;
+  showBackup?: boolean;
   onClose: () => void;
 }
 
@@ -47,12 +50,22 @@ const READING_TOGGLES: { key: 'showSectionHeadings' | 'showVerseNumbers' | 'show
   { key: 'showCrossRefMarkers', label: 'Cross-reference marks' },
 ];
 
-export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose }) => {
+export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose, showBackup }) => {
   const { state, dispatch } = useApp();
   const currentPreset = activePreset(state.settings);
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  const backupSection = useRef<HTMLElement>(null);
+  const [pendingBackup, setPendingBackup] = useState<AppState | null>(null);
+  const [backupError, setBackupError] = useState('');
+  useEffect(() => {
+    if (showBackup && isOpen) {
+      backupSection.current?.focus({ preventScroll: true });
+      backupSection.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [showBackup, isOpen]);
 
   const handleToggle = (key: keyof typeof state.settings) => {
     dispatch({
@@ -72,49 +85,51 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Backup downloaded successfully', 'success');
+    showToast('Backup download started', 'success');
   };
 
   const handleRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setBackupError('');
+    setShowDeleteConfirm(false);
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const parsed = JSON.parse(event.target?.result as string);
-        if (parsed && Array.isArray(parsed.verses)) {
-          dispatch({ type: 'HYDRATE', payload: parsed });
-          showToast('Data restored successfully', 'success');
-        } else {
-          showToast('Invalid backup file format', 'error');
-        }
-      } catch (err) {
-        showToast('Error parsing backup file', 'error');
+        setPendingBackup(parseWebBackup(event.target?.result as string));
+      } catch (error) {
+        setBackupError(error instanceof Error && !(error instanceof SyntaxError)
+          ? error.message : 'This file is not valid JSON. Choose a Remora web backup.');
       }
     };
+    reader.onerror = () => setBackupError('Could not read this file. Please choose it again.');
     reader.readAsText(file);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleClearData = () => {
-    localStorage.removeItem('remora_data');
-    dispatch({ type: 'CLEAR_DATA' });
-    setShowDeleteConfirm(false);
+  const confirmReplacement = (backup: AppState | null) => {
+    try {
+      replaceWebProfile(dispatch, backup);
+    } catch {
+      showToast('Could not update browser storage. Your current data is unchanged.', 'error');
+      return;
+    }
     onClose();
+    showToast(backup ? 'Backup restored' : 'Saved data cleared', 'success');
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} variant="drawer" title="Settings">
-      <div className="flex-1 overflow-y-auto p-5">
+      <div className="settings-panel flex-1 overflow-y-auto p-4">
         <div className="flex flex-col gap-8 pb-8">
 
             <section className="flex flex-col gap-4 relative z-30">
               <div className="flex items-center gap-2 px-1">
-                <div className="w-5 h-5 rounded-md bg-violet-500/15 flex items-center justify-center">
-                  <Palette className="w-3 h-3 text-violet-500" />
+                <div className="w-5 h-5 rounded-md bg-accent/15 flex items-center justify-center">
+                  <Palette className="w-3 h-3 text-accent" />
                 </div>
-                <h2 className="text-xs uppercase tracking-widest font-bold text-secondary">Appearance</h2>
+                <h2 className="text-lg font-medium text-accent">Appearance</h2>
               </div>
               <Card className="p-1 overflow-visible">
                 <div className="flex flex-col divide-y divide-card-border">
@@ -123,7 +138,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       <h3 className="font-bold text-primary">Theme</h3>
                       <p className="text-xs text-secondary">Choose your preferred color scheme</p>
                     </div>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="palette-choices grid gap-2">
                       {THEME_OPTIONS.map(t => (
                         <button
                           key={t.value}
@@ -133,6 +148,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                               ? 'bg-accent/15 ring-2 ring-accent'
                               : 'hover:bg-card-hover'
                           }`}
+                          aria-pressed={state.theme === t.value}
                           aria-label={`Switch to ${t.label} theme`}
                         >
                           <div
@@ -153,10 +169,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
             {/* Practice & Reading Section */}
             <section className="flex flex-col gap-4 relative z-20">
               <div className="flex items-center gap-2 px-1">
-                <div className="w-5 h-5 rounded-md bg-blue-500/15 flex items-center justify-center">
-                  <Brain className="w-3 h-3 text-blue-500" />
+                <div className="w-5 h-5 rounded-md bg-accent/15 flex items-center justify-center">
+                  <Brain className="w-3 h-3 text-accent" />
                 </div>
-                <h2 className="text-xs uppercase tracking-widest font-bold text-secondary">Practice &amp; Reading</h2>
+                <h2 className="text-lg font-medium text-accent">Practice and reading</h2>
               </div>
               <Card className="p-1 overflow-visible">
                 <div className="flex flex-col divide-y divide-card-border">
@@ -168,7 +184,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       </div>
                       <div>
                         <h3 className="font-bold text-primary text-sm">Text-to-Speech</h3>
-                        <p className="text-xs text-secondary">Read verses aloud during practice</p>
+                        <p className="text-xs text-secondary">Saved preference. To hear a passage, open Listen in Practice and press Play.</p>
                       </div>
                     </div>
                     <Switch
@@ -185,7 +201,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       </div>
                       <div>
                         <h3 className="font-bold text-primary text-sm">Recall Masking</h3>
-                        <p className="text-xs text-secondary">Hide parts of verses in the dashboard</p>
+                        <p className="text-xs text-secondary">Hide passage previews in Saved until you open them.</p>
                       </div>
                     </div>
                     <Switch
@@ -220,7 +236,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       <h3 className="font-bold text-primary text-sm">Chapter Display</h3>
                       <p className="text-xs text-secondary">How much the reader shows alongside the text</p>
                     </div>
-                    <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-card-elevated border border-card-border">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-card-elevated border border-card-border">
                       {(['study', 'reading', 'clean', 'custom'] as const).map(preset => {
                         const isActive = currentPreset === preset;
                         const isCustom = preset === 'custom';
@@ -230,7 +246,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                             type="button"
                             disabled={isCustom}
                             onClick={() => !isCustom && dispatch({ type: 'UPDATE_SETTINGS', payload: READING_PRESETS[preset] })}
-                            className={`min-h-[36px] py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            className={`min-h-[48px] py-1.5 rounded-lg text-xs font-bold transition-colors ${
                               isActive ? 'bg-accent text-on-accent' : isCustom ? 'text-muted' : 'text-secondary hover:bg-card-hover'
                             }`}
                           >
@@ -262,21 +278,21 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
 
                   <div className="p-4 flex flex-col gap-3">
                     <div>
-                      <h3 className="font-bold text-primary text-sm">Global Text Size</h3>
-                      <p className="text-xs text-secondary">Scale the font size for the entire app</p>
+                      <h3 className="font-bold text-primary text-sm">Scripture text size</h3>
+                      <p className="text-xs text-secondary">Adjust Scripture in the Reader, Saved and Practice.</p>
                     </div>
                     <div className="w-full">
                       <CustomSelect
                         value={(state.settings.fontSize || 1).toString()}
                         onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { fontSize: parseFloat(v) } })}
-                        options={FONT_SIZE_OPTIONS}
+                        ariaLabel="Scripture text size" options={FONT_SIZE_OPTIONS}
                       />
                     </div>
                   </div>
 
                   <div className="p-4 flex flex-col gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-full bg-accent/10 text-accent flex items-center justify-center shrink-0">
                         <BookOpen className="w-4 h-4" />
                       </div>
                       <div>
@@ -287,8 +303,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                     <div className="w-full">
                       <CustomSelect
                         value={state.settings.bibleVersion || 'LSB'}
-                        onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { bibleVersion: v as any } })}
-                        options={TRANSLATION_OPTIONS}
+                        onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { bibleVersion: v as AppState['settings']['bibleVersion'] } })}
+                        ariaLabel="Bible version" options={TRANSLATION_OPTIONS}
                       />
                     </div>
                   </div>
@@ -304,10 +320,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                 escape hatch back to the old always-visible behavior. */}
             <section className="flex flex-col gap-4 relative z-[15]">
               <div className="flex items-center gap-2 px-1">
-                <div className="w-5 h-5 rounded-md bg-cyan-500/15 flex items-center justify-center">
-                  <Layers className="w-3 h-3 text-cyan-500" />
+                <div className="w-5 h-5 rounded-md bg-accent/15 flex items-center justify-center">
+                  <Layers className="w-3 h-3 text-accent" />
                 </div>
-                <h2 className="text-xs uppercase tracking-widest font-bold text-secondary">Memory</h2>
+                <h2 className="text-lg font-medium text-accent">Memory</h2>
               </div>
               <Card className="p-1 overflow-visible">
                 <div className="flex flex-col divide-y divide-card-border">
@@ -321,7 +337,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       <CustomSelect
                         value={state.settings.anchorReveal || 'tap'}
                         onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { anchorReveal: v as 'always' | 'tap' | 'never' } })}
-                        options={ANCHOR_REVEAL_OPTIONS}
+                        ariaLabel="Show chapter anchor" options={ANCHOR_REVEAL_OPTIONS}
                       />
                     </div>
                   </div>
@@ -335,7 +351,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       <CustomSelect
                         value={String(state.settings.dailyChapterTarget || 3)}
                         onChange={(v) => dispatch({ type: 'UPDATE_SETTINGS', payload: { dailyChapterTarget: parseInt(v, 10) } })}
-                        options={DAILY_CHAPTER_TARGET_OPTIONS}
+                        ariaLabel="Daily chapter target" options={DAILY_CHAPTER_TARGET_OPTIONS}
                       />
                     </div>
                   </div>
@@ -374,21 +390,21 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
               </Card>
             </section>
 
-            {/* Data Management Section */}
-            <section className="flex flex-col gap-4 relative z-10">
+            {/* Backup and restore Section */}
+            <section ref={backupSection} tabIndex={-1} aria-label="Backup and restore" className="flex flex-col gap-4 relative z-10">
               <div className="flex items-center gap-2 px-1">
-                <div className="w-5 h-5 rounded-md bg-emerald-500/15 flex items-center justify-center">
-                  <Download className="w-3 h-3 text-emerald-500" />
+                <div className="w-5 h-5 rounded-md bg-accent/15 flex items-center justify-center">
+                  <Download className="w-3 h-3 text-accent" />
                 </div>
-                <h2 className="text-xs uppercase tracking-widest font-bold text-secondary">Data Management</h2>
+                <h2 className="text-lg font-medium text-accent">Backup and restore</h2>
               </div>
               <Card className="p-1">
                 <div className="flex flex-col divide-y divide-card-border">
 
                   <div className="p-4 flex flex-col gap-3">
                     <div>
-                      <h3 className="font-bold text-primary text-sm">Backup Data</h3>
-                      <p className="text-xs text-secondary">Download a JSON file of all your data</p>
+                      <h3 className="font-bold text-primary text-sm">Download a backup</h3>
+                      <p className="text-sm text-secondary">Save your passages, collections, review history, progress and settings in a JSON file. Keep it private. Paused sessions and your place in the Bible are not included.</p>
                     </div>
                     <Button variant="secondary" onClick={handleBackup} className="whitespace-nowrap w-full">
                       <Download className="w-4 h-4 mr-2" /> Backup
@@ -397,13 +413,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
 
                   <div className="p-4 flex flex-col gap-3">
                     <div>
-                      <h3 className="font-bold text-primary text-sm">Restore Data</h3>
-                      <p className="text-xs text-secondary">Load a previously downloaded backup file</p>
+                      <h3 className="font-bold text-primary text-sm">Restore a backup</h3>
+                      <p className="text-sm text-secondary">Choose a Remora web backup. Review the contents before replacing data in this browser.</p>
                     </div>
                     <div>
                       <input
                         type="file"
-                        accept=".json"
+                        accept=".json,application/json"
                         ref={fileInputRef}
                         onChange={handleRestore}
                         className="hidden"
@@ -412,22 +428,23 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
                       <Button variant="secondary" onClick={() => fileInputRef.current?.click()} className="whitespace-nowrap w-full">
                         <Upload className="w-4 h-4 mr-2" /> Restore
                       </Button>
+                      {backupError && <p role="alert" className="mt-2 text-sm text-danger">{backupError} Your data is unchanged.</p>}
                     </div>
                   </div>
 
                   <div className="p-4 flex flex-col gap-3">
                     <div>
-                      <h3 className="font-bold text-red-500 text-sm">Danger Zone</h3>
-                      <p className="text-xs text-red-500/70">Permanently delete all your data</p>
+                      <h3 className="font-bold text-danger text-sm">Clear saved data</h3>
+                      <p className="text-sm text-secondary">Delete your saved passages, collections, progress and paused practice in this browser and reset your settings. Downloaded backups stay on your device.</p>
                     </div>
                     {showDeleteConfirm ? (
-                      <div className="flex flex-col gap-2 p-3 rounded-md bg-red-500/10 border border-red-500/20 animate-[fadeIn_0.2s_ease-out]">
-                        <div className="flex items-center gap-2 text-red-500">
+                      <div className="flex flex-col gap-2 p-3 rounded-md bg-danger-soft border border-danger/40 animate-[fadeIn_0.2s_ease-out]">
+                        <div className="flex items-center gap-2 text-danger">
                           <AlertTriangle className="w-4 h-4 shrink-0" />
                           <span className="text-sm font-bold">Are you sure? This cannot be undone.</span>
                         </div>
-                        <div className="flex gap-2">
-                          <Button variant="danger" onClick={handleClearData} className="flex-1" size="sm">
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="danger" onClick={() => confirmReplacement(null)} className="flex-1" size="sm">
                             Yes, Delete All
                           </Button>
                           <Button variant="secondary" onClick={() => setShowDeleteConfirm(false)} className="flex-1" size="sm">
@@ -448,6 +465,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ isOpen, onClose 
 
           </div>
         </div>
+      <Modal isOpen={!!pendingBackup} onClose={() => setPendingBackup(null)}
+        title="Replace saved data?" size="sm" role="alertdialog" zIndexClass="z-[90]">
+        <div className="p-5 space-y-4">
+          {pendingBackup && <p>This backup contains {pendingBackup.verses.length} saved {pendingBackup.verses.length === 1 ? 'passage' : 'passages'} and {pendingBackup.topics?.length ?? 0} {pendingBackup.topics?.length === 1 ? 'collection' : 'collections'}.</p>}
+          <p>Restoring replaces your {state.verses.length} saved {state.verses.length === 1 ? 'passage' : 'passages'}, collections, settings and progress in this browser. It also ends paused practice.</p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="secondary" onClick={() => setPendingBackup(null)}>Cancel</Button>
+            <Button onClick={() => pendingBackup && confirmReplacement(pendingBackup)}>Restore backup</Button>
+          </div>
+        </div>
+      </Modal>
     </Modal>
   );
 };

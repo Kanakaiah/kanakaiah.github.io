@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Verse } from '../../types/models';
 import { OT_BOOKS } from '../../data/otBooks';
@@ -23,7 +23,7 @@ function normalizeBookAliasInput(raw: string): string {
   return trimmed;
 }
 
-export function referenceMatches(input: string, verseRef: string): boolean {
+function referenceMatches(input: string, verseRef: string): boolean {
   const expected = parseVerseRef(verseRef);
   if (!expected) return false;
   const normalizedInput = normalizeBookAliasInput(input);
@@ -50,16 +50,6 @@ export const BuildPassageMode: React.FC<{
   const [chooseBreakOpen, setChooseBreakOpen] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const [showReflection, setShowReflection] = useState(false);
-
-  useEffect(() => {
-    setParts(studyThoughts(text));
-    setSpan(1);
-    setHidden(false);
-    setChecking(false);
-    setChooseBreakOpen(false);
-    setShowContext(false);
-    setShowReflection(false);
-  }, [text]);
 
   const safeSpan = Math.min(Math.max(1, span), Math.max(1, parts.length));
   const currentChunk = parts[safeSpan - 1] || '';
@@ -114,7 +104,7 @@ export const BuildPassageMode: React.FC<{
     if (safeSpan >= parts.length) return;
     setParts(prev => [
       ...prev.slice(0, safeSpan - 1),
-      `${prev[safeSpan - 1]}${prev[safeSpan]}`,
+      `${prev[safeSpan - 1].trimEnd()} ${prev[safeSpan].trimStart()}`,
       ...prev.slice(safeSpan + 1),
     ]);
     setChecking(false);
@@ -133,7 +123,7 @@ export const BuildPassageMode: React.FC<{
           </p>
         ) : (
           <p className="font-serif text-lg sm:text-xl leading-relaxed text-primary whitespace-pre-wrap">
-            {parts.slice(0, safeSpan).join('').trim()}
+            {parts.slice(0, safeSpan).map(p => p.trim()).join(' ')}
           </p>
         )}
       </div>
@@ -209,7 +199,7 @@ export const BuildPassageMode: React.FC<{
 
       {chooseBreakOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-scrim flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setChooseBreakOpen(false)}
         >
           <div
@@ -273,12 +263,7 @@ export const ReferenceRecallMode: React.FC<{
   const [input, setInput] = useState('');
   const [checked, setChecked] = useState(false);
   const [matched, setMatched] = useState(false);
-
-  useEffect(() => {
-    setInput('');
-    setChecked(false);
-    setMatched(false);
-  }, [verse.id, text]);
+  const [correction, setCorrection] = useState('');
 
   return (
     <div className="flex flex-col gap-4">
@@ -336,7 +321,7 @@ export const ReferenceRecallMode: React.FC<{
         <div className="flex flex-col gap-3 rounded-2xl bg-card border border-card-border p-4">
           <span
             className={`text-sm font-bold ${
-              matched ? 'text-emerald-400' : 'text-primary'
+              matched ? 'text-[var(--success)]' : 'text-primary'
             }`}
           >
             {matched ? 'Correct reference' : 'Compare the reference'}
@@ -344,6 +329,16 @@ export const ReferenceRecallMode: React.FC<{
           <p className="font-heading font-bold text-2xl text-accent">{verse.ref}</p>
           {input.trim() && (
             <p className="text-xs text-secondary">Your answer: {input}</p>
+          )}
+          {!matched && (
+            <label className="flex flex-col gap-2 text-sm text-secondary">
+              Practice the reference
+              <input type="text" value={correction} autoComplete="off"
+                onChange={event => setCorrection(event.target.value.slice(0, 200))}
+                className="w-full py-3 px-4 text-base rounded-xl bg-card-elevated border border-card-border text-primary" />
+              <span role="status">{correction.trim() && referenceMatches(correction, verse.ref)
+                ? 'Corrected. Your first answer is still recorded.' : 'Corrections leave the first result unchanged.'}</span>
+            </label>
           )}
           <button
             type="button"

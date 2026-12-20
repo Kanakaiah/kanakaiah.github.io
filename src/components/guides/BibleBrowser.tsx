@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Search } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useReadingNavigation } from './useReadingNavigation';
 import { getBookName } from '../../utils/localization';
 import { readerPath } from '../../utils/readerRoute';
 import { GalleryLayoutToggle, SHARED_GALLERY_COLUMNS_KEY, galleryGridClass, useGalleryColumns } from '../../utils/galleryView';
@@ -27,7 +27,7 @@ export const BookCard: React.FC<{
   const [imgLoaded, setImgLoaded] = useState(false);
   const division = divisionForSection(book.section);
   const { state } = useApp();
-  const navigate = useNavigate();
+  const { openReading } = useReadingNavigation();
   const displayName = getBookName(book.id, book.name, state.settings.bibleVersion);
   const firstChapterPath = readerPath(book.id, 1);
 
@@ -36,7 +36,7 @@ export const BookCard: React.FC<{
       <button
         type="button"
         onClick={onClick}
-        className="group flex flex-col w-full overflow-hidden rounded-lg text-left bg-card focus:outline-none focus:ring-2 focus:ring-accent transition-colors duration-150 border border-card-border hover:border-card-border-hover"
+        className="group flex flex-col w-full overflow-hidden rounded-[24px] text-left bg-card focus:outline-none focus:ring-2 focus:ring-accent transition-colors duration-150 border border-card-border hover:border-card-border-hover"
       >
         <div className="relative aspect-[4/3] w-full bg-card-elevated overflow-hidden">
           {!imgLoaded && !imgErr && <div className="absolute inset-0 skeleton" />}
@@ -51,7 +51,7 @@ export const BookCard: React.FC<{
             />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-6xl font-heading font-black opacity-10 select-none tracking-widest text-muted">{book.themeWord.charAt(0)}</span>
+              <span className="px-3 text-sm text-secondary text-center">Cover unavailable</span>
             </div>
           )}
           <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/70 to-transparent px-4 pt-8 pb-3">
@@ -63,10 +63,11 @@ export const BookCard: React.FC<{
   }
 
   return (
-    <div className="group flex flex-col w-full overflow-hidden rounded-xl text-left bg-card transition-colors duration-150 border border-card-border hover:border-card-border-hover">
-      {/* Plate — mirrors ChapterAnchorCard's image treatment so a book's
-          illustration reads the same way its own chapters' do: art on top, caption below
-          on the card's normal background, rather than text overlaid on the image. */}
+    <div className="group flex flex-col w-full min-w-0 overflow-hidden rounded-[24px] text-left bg-card transition-colors duration-150 border border-card-border hover:border-card-border-hover">
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 px-3.5 py-3">
+        <h3 className="font-serif text-xl font-semibold leading-tight text-primary [overflow-wrap:anywhere]">{displayName}</h3>
+        <span className="text-sm text-secondary">{book.chapters} {book.chapters === 1 ? 'chapter' : 'chapters'}</span>
+      </div>
       <button
         type="button"
         onClick={onClick}
@@ -88,25 +89,22 @@ export const BookCard: React.FC<{
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-6xl font-heading font-black opacity-10 select-none tracking-widest text-muted">{book.themeWord.charAt(0)}</span>
+            <span className="px-3 text-sm text-secondary text-center">Cover unavailable</span>
           </div>
         )}
       </button>
 
-      {/* Caption — title, subtitle, and the meta line, all off the image */}
-      <div className="p-4 flex-1 flex flex-col gap-1.5">
-        <span className="font-heading font-semibold uppercase tracking-wide text-[0.6875rem] text-accent">
-          {book.keyWord} · {book.themeWord} · {book.chapters} chapters
-        </span>
-        <h3 className="text-primary font-heading font-semibold text-xl leading-tight">{displayName}</h3>
-        <p className="text-secondary text-sm italic font-serif leading-snug line-clamp-2">{book.subtitle}</p>
+      <div className="px-3.5 py-3 flex-1 flex flex-col gap-1.5">
+        <span className="text-base leading-snug font-semibold text-accent [overflow-wrap:anywhere]">{book.themeWord}</span>
+        <p className="text-primary text-sm leading-relaxed [overflow-wrap:anywhere]">{book.subtitle}</p>
 
-        <div className="mt-auto pt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-auto pt-1 flex flex-wrap items-center gap-x-2">
           {firstChapterPath && (
             <button
               type="button"
-              onClick={() => navigate(firstChapterPath)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-bold text-on-accent shadow-sm hover:opacity-90 transition-opacity"
+              aria-label={`Read ${displayName} 1`}
+              onClick={() => openReading(book.id, 1)}
+              className="min-h-12 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent shadow-sm hover:opacity-90 transition-opacity"
             >
               <BookOpen className="h-3.5 w-3.5" />
               Read
@@ -115,7 +113,8 @@ export const BookCard: React.FC<{
           <button
             type="button"
             onClick={onClick}
-            className="inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10 transition-colors"
+            aria-label={`Open book guide for ${displayName}`}
+            className="min-h-12 inline-flex items-center rounded-full px-1.5 py-1.5 text-sm font-semibold text-accent hover:bg-accent/10 transition-colors"
           >
             Open book guide
           </button>

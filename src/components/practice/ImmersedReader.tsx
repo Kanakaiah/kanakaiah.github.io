@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react';
 import {
   ArrowDownUp,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  Focus,
   Loader2,
   Maximize2,
   Minimize2,
@@ -14,10 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import type { SortOrder, Verse } from '../../types/models';
-import { practicePassage, studyThoughts } from '../../utils/studyText';
+import { practicePassage, readingSentences, studyThoughts } from '../../utils/studyText';
 import { useKeepImmerseAwake, useWakeLock } from '../../hooks/useWakeLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
+import { BIBLE_VERSION_LABELS } from '../../data/bibleMap';
 import { Switch } from '../ui/Switch';
 import { Slider } from '../ui/Slider';
+import { PracticeOrderSheet } from './PracticeFeedback';
+import './practice.css';
 
 const IMMERSE_APPEARANCE_KEY = 'remora_immerse_appearance';
 
@@ -93,12 +98,6 @@ const FONT_FAMILY_CSS: Record<ImmerseAppearanceSettings['font'], string> = {
   system: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
 };
 
-const VERSE_ORDER_OPTIONS: { value: SortOrder; label: string }[] = [
-  { value: 'smart', label: 'Review priority' },
-  { value: 'bible-asc', label: 'Bible order' },
-  { value: 'random', label: 'Shuffle' },
-];
-
 export interface ImmersedReaderProps {
   verse: Verse;
   index: number;
@@ -154,7 +153,12 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
 
   const [appearance, setAppearance] = useState<ImmerseAppearanceSettings>(loadAppearance);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  type AppearanceDraft = ImmerseAppearanceSettings & { keepAwake: boolean; continueChapters?: boolean };
+  const [draft, setDraft] = useState<AppearanceDraft | null>(null);
+  const appearanceOpen = Boolean(draft);
+  const dialog = useFocusTrap<HTMLDivElement>(appearanceOpen);
+  const viewport = useRef<HTMLElement>(null);
+  const adjust = (change: Partial<AppearanceDraft>) => setDraft(prev => prev && { ...prev, ...change });
   const [orderMenuOpen, setOrderMenuOpen] = useState(false);
 
   const [thoughtIndex, setThoughtIndex] = useState(0);
@@ -167,11 +171,9 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
       | Partial<ImmerseAppearanceSettings>
       | ((prev: ImmerseAppearanceSettings) => ImmerseAppearanceSettings)
   ) => {
-    setAppearance(prev => {
-      const next = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch };
-      saveAppearance(next);
-      return next;
-    });
+    const next = typeof patch === 'function' ? patch(appearance) : { ...appearance, ...patch };
+    saveAppearance(next);
+    setAppearance(next);
   };
 
   const passage = useMemo(() => practicePassage(verse.text || ''), [verse.text]);
@@ -186,13 +188,19 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
     [text]
   );
 
-  // Reset per-verse reveal & thought cursor cleanly on verse change.
-  useEffect(() => {
+  useLayoutEffect(() => {
+    viewport.current?.scrollTo(0, 0);
+  }, [verse.id, text, thoughtIndex, appearance.layout, appearance.masking]);
+
+  // Reset before display, so a revealed sentence never flashes on the next passage.
+  const [previous, setPrevious] = useState({ id: verse.id, text });
+  if (previous.id !== verse.id || previous.text !== text) {
+    setPrevious({ id: verse.id, text });
     setThoughtIndex(0);
     setThoughtHidden(false);
     setShowContext(false);
     setRevealedSentences([]);
-  }, [verse.id, text]);
+  }
 
   // Report passage exposure once full passage or all sentences become visible/heard.
   useEffect(() => {
@@ -205,8 +213,12 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
   // Keyboard shortcuts for desktop accessibility.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (orderMenuOpen) {
+        if (e.key === 'Escape') setOrderMenuOpen(false);
+        return;
+      }
       if (appearanceOpen) {
-        if (e.key === 'Escape') setAppearanceOpen(false);
+        if (e.key === 'Escape') setDraft(null);
         return;
       }
       if (e.key === 'Escape') {
@@ -225,8 +237,10 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [appearanceOpen, canPrev, canNext, isLoadingChapter, onExit, onPrev, onNext, onToggleAutoPlay]);
+  }, [appearanceOpen, orderMenuOpen, canPrev, canNext, isLoadingChapter, onExit, onPrev, onNext, onToggleAutoPlay]);
 
+  const themeFor = (theme: ImmerseAppearanceSettings['theme']) =>
+    theme === 'paper' ? 'white' : theme === 'night' ? 'dark' : undefined;
   const themeClasses = useMemo(() => {
     if (appearance.theme === 'paper') {
       return {
@@ -235,7 +249,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
         surface: 'bg-[#EFECE4] border-[#DDD6C7]',
         sheet: 'bg-[#FAF8F4] text-[#1E1B16] border-[#DDD6C7]',
         chipIdle: 'bg-[#EFECE4] border-[#DDD6C7] text-[#4E473E]',
-        chipActive: 'bg-[#B57B1C] border-[#B57B1C] text-white',
+        chipActive: 'bg-accent border-accent text-on-accent',
       };
     }
     if (appearance.theme === 'night') {
@@ -275,7 +289,8 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
 
   return (
     <div
-      className={`fixed top-0 left-0 right-0 z-50 flex flex-col min-h-0 w-full transition-colors ${themeClasses.root}`}
+      data-theme={themeFor(appearance.theme)}
+      className={`immerse-reader fixed top-0 left-0 right-0 z-50 flex flex-col min-h-0 w-full transition-colors ${themeClasses.root}`}
       style={{
         height: 'var(--app-height)',
         paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -283,14 +298,14 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
       }}
     >
       {/* Top Bar (fixed slot stability in Focus Mode) */}
-      <header className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 h-16">
+      <header className="shrink-0 flex items-center justify-between gap-1 px-2 sm:px-5 min-h-14 py-1.5">
         <button
           type="button"
           onClick={onExit}
           disabled={!controlsVisible}
           aria-hidden={!controlsVisible}
           aria-label="Exit immersed reader"
-          className={`w-11 h-11 rounded-full flex items-center justify-center transition-opacity ${hiddenControlClass(
+          className={`w-12 h-12 rounded-full flex items-center justify-center transition-opacity ${hiddenControlClass(
             controlsVisible
           )} hover:bg-black/10 dark:hover:bg-white/10`}
         >
@@ -298,24 +313,24 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
         </button>
 
         <div className="min-w-0 flex-1 text-center px-2">
-          <p className="font-heading font-bold text-base sm:text-lg truncate">
+          <p className="font-serif font-semibold text-base sm:text-lg leading-tight">
             {verse.ref}
           </p>
-          <p className={`text-xs truncate ${themeClasses.muted}`}>
+          <p className={`text-sm ${themeClasses.muted}`}>
             {onChangeVerseOrder ? 'Passage' : 'Verse'} {index + 1} of {Math.max(1, total)}
-            {bibleVersion ? ` · ${bibleVersion}` : ''}
+            {bibleVersion ? ` · ${BIBLE_VERSION_LABELS[bibleVersion] || bibleVersion}` : ''}
           </p>
         </div>
 
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setAppearanceOpen(true)}
+            onClick={() => setDraft({ ...appearance, keepAwake, continueChapters })}
             disabled={!controlsVisible}
             aria-hidden={!controlsVisible}
             aria-label="Reading appearance"
             title="Reading appearance"
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-opacity ${hiddenControlClass(
+            className={`w-12 h-12 rounded-full flex items-center justify-center transition-opacity ${hiddenControlClass(
               controlsVisible
             )} hover:bg-black/10 dark:hover:bg-white/10`}
           >
@@ -330,7 +345,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
             }}
             aria-label={controlsVisible ? 'Hide controls' : 'Show controls'}
             title={controlsVisible ? 'Hide controls' : 'Show controls'}
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+            className="w-12 h-12 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
           >
             {controlsVisible ? (
               <Minimize2 className="w-5 h-5" />
@@ -342,18 +357,20 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
       </header>
 
       {/* Main Scrollable Viewport */}
-      <main
-        className="flex-1 min-h-0 overflow-y-auto px-6 py-6 sm:py-10 flex flex-col items-center"
+      <section
+        ref={viewport}
+        aria-label="Immersed passage"
+        tabIndex={0}
+        className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:py-8 flex flex-col items-center"
         onClick={() => {
           if (!controlsVisible) setControlsVisible(true);
         }}
       >
         <div
-          className="w-full my-auto flex flex-col gap-5"
+          className="w-full my-auto shrink-0 flex flex-col gap-5 text-center text-balance"
           style={{ maxWidth: WIDTH_MAX_PX[appearance.readingWidth] }}
-          onClick={e => e.stopPropagation()}
         >
-          {appearance.layout === 'thought' ? (
+          {!text ? <p>This passage is unavailable in the selected edition.</p> : appearance.layout === 'thought' ? (
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-xs font-semibold uppercase tracking-wider ${themeClasses.muted}`}>
@@ -376,7 +393,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
               ) : (
                 <p
                   style={{
-                    fontSize: `${appearance.fontSize}px`,
+                    fontSize: `${appearance.fontSize / 16}rem`,
                     lineHeight: appearance.lineHeight,
                     fontFamily: FONT_FAMILY_CSS[appearance.font],
                   }}
@@ -389,17 +406,17 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
               {!thoughtHidden && !showContext && previewThought && (
                 <p
                   style={{
-                    fontSize: `${Math.round(appearance.fontSize * 0.85)}px`,
+                    fontSize: `${Math.round(appearance.fontSize * 0.85) / 16}rem`,
                     lineHeight: appearance.lineHeight,
                     fontFamily: FONT_FAMILY_CSS[appearance.font],
                   }}
-                  className={`${themeClasses.muted} opacity-75 whitespace-pre-wrap`}
+                  className={`${themeClasses.muted} whitespace-pre-wrap`}
                 >
                   {previewThought}
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
                 <button
                   type="button"
                   disabled={safeThoughtIndex <= 0}
@@ -461,7 +478,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                     <div
                       className={`mt-3 rounded-2xl border p-4 whitespace-pre-wrap ${themeClasses.surface}`}
                       style={{
-                        fontSize: `${Math.max(18, Math.round(appearance.fontSize * 0.85))}px`,
+                        fontSize: `${Math.max(18, Math.round(appearance.fontSize * 0.85)) / 16}rem`,
                         lineHeight: appearance.lineHeight,
                         fontFamily: FONT_FAMILY_CSS[appearance.font],
                       }}
@@ -478,13 +495,15 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                 <p
                   key={bIdx}
                   style={{
-                    fontSize: `${appearance.fontSize}px`,
+                    fontSize: `${appearance.fontSize / 16}rem`,
                     lineHeight: appearance.lineHeight,
                     fontFamily: FONT_FAMILY_CSS[appearance.font],
                   }}
                   className="font-normal tracking-[-0.01em] whitespace-pre-wrap"
                 >
-                  {block}
+                  {readingSentences(block).map((clause, i) => (
+                    <span key={i} className="block text-balance">{clause.trim()}{' '}</span>
+                  ))}
                 </p>
               ))}
             </div>
@@ -497,7 +516,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                     <p
                       key={idx}
                       style={{
-                        fontSize: `${appearance.fontSize}px`,
+                        fontSize: `${appearance.fontSize / 16}rem`,
                         lineHeight: appearance.lineHeight,
                         fontFamily: FONT_FAMILY_CSS[appearance.font],
                       }}
@@ -521,12 +540,36 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
             </div>
           )}
         </div>
-      </main>
+      </section>
+
+      {text && controlsVisible && (
+        <div className="immerse-quick flex flex-wrap items-center justify-between gap-x-2 px-4 max-w-[720px] mx-auto w-full shrink-0">
+          <button type="button" disabled={appearance.masking || thoughtHidden}
+            aria-label={appearance.layout === 'paragraph' ? 'Focus' : 'Whole passage'}
+            className="inline-flex items-center gap-2 text-sm text-accent font-semibold px-2 disabled:opacity-40"
+            onClick={() => {
+              updateAppearance({ layout: appearance.layout === 'paragraph' ? 'thought' : 'paragraph', masking: false });
+              setShowContext(false);
+              setThoughtHidden(false);
+            }}>
+            <Focus size={19} aria-hidden /><span className="quick-label">{appearance.layout === 'paragraph' ? 'Focus' : 'Whole passage'}</span>
+          </button>
+          {appearance.layout === 'paragraph' && <button type="button" aria-label={appearance.masking ? 'Show words' : 'Hide words'} className="inline-flex gap-2 items-center px-2 text-sm font-semibold text-accent"
+            onClick={() => {
+              updateAppearance({ masking: !appearance.masking });
+              setRevealedSentences([]);
+            }}>
+            {appearance.masking ? <Eye size={19} aria-hidden /> : <EyeOff size={19} aria-hidden />}
+            <span className="quick-label">{appearance.masking ? 'Show words' : 'Hide words'}</span>
+          </button>}
+        </div>
+      )}
+
 
       {(isLoadingChapter || chapterError || boundaryLabel) && (
         <div className={`shrink-0 px-4 sm:px-6 pt-2 flex items-center justify-center gap-2 text-xs ${themeClasses.muted}`}>
           {isLoadingChapter && <Loader2 className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />}
-          <span className={`truncate ${chapterError ? 'text-red-400 font-medium' : ''}`}>
+          <span className={`text-center ${chapterError ? 'text-[var(--danger)] font-medium' : ''}`}>
             {isLoadingChapter ? 'Loading chapter…' : chapterError || boundaryLabel}
           </span>
           {chapterError && onRetryChapter && (
@@ -542,14 +585,14 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
       )}
 
       {/* Bottom Bar (keeps slot layout stable when Focus Mode hides outer controls) */}
-      <footer className="shrink-0 px-4 sm:px-6 h-20 flex items-center justify-between gap-3">
+      <footer className="shrink-0 mx-auto max-w-[720px] w-full px-2 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-1">
         <button
           type="button"
           onClick={onPrev}
           disabled={!controlsVisible || !canPrev || isLoadingChapter}
           aria-hidden={!controlsVisible || !(total > 1 || canPrev || canNext)}
           aria-label="Previous verse"
-          className={`w-11 h-11 rounded-full flex items-center justify-center border transition-opacity disabled:opacity-30 ${
+          className={`w-12 h-12 rounded-full flex items-center justify-center border transition-opacity disabled:opacity-30 ${
             themeClasses.surface
           } ${hiddenControlClass(controlsVisible && (total > 1 || canPrev || canNext))}`}
         >
@@ -562,7 +605,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
             onClick={onToggleAutoPlay}
             disabled={(!controlsVisible && !isAutoPlaying) || (!isAutoPlaying && isLoadingChapter)}
             aria-label={isAutoPlaying ? 'Stop reading aloud' : 'Read aloud'}
-            className={`px-5 h-11 rounded-full font-semibold text-sm inline-flex items-center gap-2 transition-all ${
+            className={`listen-toggle px-3 sm:px-5 min-h-12 rounded-full font-semibold text-sm inline-flex justify-center items-center gap-2 transition-all ${
               isAutoPlaying
                 ? 'bg-accent text-on-accent shadow-sm'
                 : `${themeClasses.surface} border hover:border-accent/60 disabled:opacity-40`
@@ -571,58 +614,37 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
             {isAutoPlaying ? (
               <>
                 <Square className="w-4 h-4 fill-current" />
-                <span>Stop</span>
+                <span className="listen-label">Stop</span>
               </>
             ) : (
               <>
                 <Volume2 className="w-4 h-4" />
-                <span>{backgroundPlayback && !onChangeVerseOrder ? 'Listen from here' : 'Listen'}</span>
+                <span className="listen-label">{backgroundPlayback && !onChangeVerseOrder ? 'Listen from here' : 'Listen'}</span>
               </>
             )}
           </button>
 
-          {onChangeVerseOrder && (
+          {onChangeVerseOrder && total > 1 && (
             <div className={hiddenControlClass(controlsVisible)}>
               <button
                 type="button"
                 disabled={!controlsVisible || total <= 1}
                 onClick={() => setOrderMenuOpen(o => !o)}
+                aria-haspopup="dialog"
+                aria-expanded={orderMenuOpen}
                 aria-label="Verse order"
                 title="Verse order"
-                className={`w-11 h-11 rounded-full border flex items-center justify-center transition-colors disabled:opacity-40 ${themeClasses.surface}`}
+                className={`w-12 h-12 rounded-full border flex items-center justify-center transition-colors disabled:opacity-40 ${themeClasses.surface}`}
               >
                 <ArrowDownUp className="w-4 h-4" />
               </button>
 
-              {orderMenuOpen && controlsVisible && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setOrderMenuOpen(false)}
-                  />
-                  <div
-                    className={`absolute bottom-14 right-0 z-50 min-w-[170px] rounded-2xl border shadow-xl overflow-hidden ${themeClasses.sheet}`}
-                  >
-                    {VERSE_ORDER_OPTIONS.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          onChangeVerseOrder(opt.value);
-                          setOrderMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-black/5 dark:hover:bg-white/5 ${
-                          verseOrder === opt.value
-                            ? 'text-accent font-semibold'
-                            : ''
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+              <PracticeOrderSheet
+                open={orderMenuOpen && controlsVisible}
+                order={verseOrder}
+                onSelect={onChangeVerseOrder}
+                onDismiss={() => setOrderMenuOpen(false)}
+              />
             </div>
           )}
         </div>
@@ -633,7 +655,7 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
           disabled={!controlsVisible || !canNext || isLoadingChapter}
           aria-hidden={!controlsVisible || !(total > 1 || canPrev || canNext)}
           aria-label="Next verse"
-          className={`w-11 h-11 rounded-full flex items-center justify-center border transition-opacity disabled:opacity-30 ${
+          className={`w-12 h-12 rounded-full flex items-center justify-center border transition-opacity disabled:opacity-30 ${
             themeClasses.surface
           } ${hiddenControlClass(controlsVisible && (total > 1 || canPrev || canNext))}`}
         >
@@ -642,56 +664,57 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
       </footer>
 
       {/* Reading Appearance Bottom Sheet */}
-      {appearanceOpen && (
+      {draft && (
         <div
           className="fixed inset-0 z-[60] bg-scrim backdrop-blur-[2px] flex items-end sm:items-center justify-center"
-          onClick={() => setAppearanceOpen(false)}
+          onClick={() => setDraft(null)}
         >
           <div
+            ref={dialog}
+            data-theme={themeFor(draft.theme)}
             role="dialog"
             aria-modal="true"
             aria-label="Reading appearance"
-            className={`w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[20px] border p-6 flex flex-col gap-5 shadow-2xl animate-[slideInUp_0.28s_cubic-bezier(0.16,1,0.3,1)] sm:animate-[fadeScaleIn_0.2s_ease-out] ${themeClasses.sheet}`}
+            className={`appearance-panel w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[20px] border p-6 flex flex-col gap-5 shadow-2xl animate-[slideInUp_0.28s_cubic-bezier(0.16,1,0.3,1)] sm:animate-[fadeScaleIn_0.2s_ease-out] bg-card text-primary border-card-border`}
             onClick={e => e.stopPropagation()}
           >
             <div className="flex justify-center -mt-2 pb-1 sm:hidden" aria-hidden="true">
               <div className="w-10 h-1 rounded-full bg-card-border-hover" />
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-xl font-heading font-bold">Reading appearance</h2>
-              <button
-                type="button"
-                onClick={() => setAppearanceOpen(false)}
-                className="min-h-[40px] px-3 rounded-xl text-sm font-semibold text-accent hover:bg-accent/10 transition-colors"
-              >
-                Done
-              </button>
+              <button type="button" onClick={() => setDraft(null)} aria-label="Cancel appearance changes" className="rounded-full p-3 text-secondary hover:bg-card-hover"><X size={20} /></button>
+            </div>
+            <div className="rounded-2xl bg-card-elevated text-primary border border-card-border p-4 text-center text-balance"
+              style={{ fontSize: `${draft.fontSize / 16}rem`, lineHeight: draft.lineHeight, fontFamily: FONT_FAMILY_CSS[draft.font] }}>
+              {appearance.masking || thoughtHidden ? 'Preview your reading style' : readingBlocks[0]?.trim() || 'Reading preview'}
             </div>
 
+
             <div
-              onClick={() => setKeepAwake(!keepAwake)}
+              onClick={() => adjust({ keepAwake: !draft.keepAwake })}
               className="flex items-center justify-between gap-3 cursor-pointer py-1"
             >
               <div className="flex flex-col">
                 <span className="text-sm font-medium">Keep Immerse awake</span>
-                <span className={`text-xs ${themeClasses.muted}`}>While Immerse is on screen</span>
+                <span className={`text-xs ${'text-secondary'}`}>While Immerse is on screen</span>
               </div>
               <Switch
-                checked={keepAwake}
-                onChange={setKeepAwake}
+                checked={draft.keepAwake}
+                onChange={keepAwake => adjust({ keepAwake })}
                 ariaLabel="Keep Immerse awake"
               />
             </div>
 
             {continueChapters !== undefined && onContinueChaptersChange !== undefined && (
               <div
-                onClick={() => onContinueChaptersChange(!continueChapters)}
+                onClick={() => adjust({ continueChapters: !draft.continueChapters })}
                 className="flex items-center justify-between gap-3 cursor-pointer py-1"
               >
                 <span className="text-sm font-medium">Continue chapters</span>
                 <Switch
-                  checked={continueChapters}
-                  onChange={onContinueChaptersChange}
+                  checked={Boolean(draft.continueChapters)}
+                  onChange={continueChapters => adjust({ continueChapters })}
                   ariaLabel="Continue chapters"
                 />
               </div>
@@ -699,23 +722,23 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
 
             <Slider
               label="Text size"
-              valueLabel={`${appearance.fontSize}px`}
+              valueLabel={`${draft.fontSize}px`}
               min={22}
               max={40}
               step={2}
-              value={appearance.fontSize}
-              onChange={(val) => updateAppearance({ fontSize: val })}
+              value={draft.fontSize}
+              onChange={(val) => adjust({ fontSize: val })}
               ariaLabel="Text size"
             />
 
             <Slider
               label="Line spacing"
-              valueLabel={appearance.lineHeight.toFixed(1)}
+              valueLabel={draft.lineHeight.toFixed(1)}
               min={1.5}
               max={2.0}
               step={0.1}
-              value={appearance.lineHeight}
-              onChange={(val) => updateAppearance({ lineHeight: val })}
+              value={draft.lineHeight}
+              onChange={(val) => adjust({ lineHeight: val })}
               ariaLabel="Line spacing"
             />
 
@@ -731,37 +754,29 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => {
-                      updateAppearance({ layout: opt.key, masking: false });
-                      setThoughtHidden(false);
-                      setShowContext(false);
-                      setRevealedSentences([]);
-                    }}
-                    className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
-                      appearance.layout === opt.key
-                        ? themeClasses.chipActive
-                        : themeClasses.chipIdle
+                    onClick={() => adjust({ layout: opt.key, masking: false })}
+                    aria-pressed={draft.layout === opt.key}
+                    className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold transition-colors ${
+                      draft.layout === opt.key
+                        ? 'bg-accent border-accent text-on-accent'
+                        : 'bg-card-elevated border-card-border text-secondary'
                     }`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
-              <p className={`text-xs ${themeClasses.muted}`}>
+              <p className={`text-xs ${'text-secondary'}`}>
                 Complete sentences are kept together when reviewed thought boundaries are unavailable.
               </p>
-              {appearance.layout === 'paragraph' && (
+              {draft.layout === 'paragraph' && (
                 <div>
                   <button
                     type="button"
-                    onClick={() => {
-                      updateAppearance(prev => ({ ...prev, masking: !prev.masking }));
-                      setRevealedSentences([]);
-                      setAppearanceOpen(false);
-                    }}
+                    onClick={() => adjust({ masking: !draft.masking })}
                     className="text-xs font-semibold text-accent hover:underline"
                   >
-                    {appearance.masking ? 'Show whole passage' : 'Hide to recall'}
+                    {draft.masking ? 'Show whole passage' : 'Hide to recall'}
                   </button>
                 </div>
               )}
@@ -780,11 +795,12 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => updateAppearance({ readingWidth: opt.key })}
-                    className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
-                      appearance.readingWidth === opt.key
-                        ? themeClasses.chipActive
-                        : themeClasses.chipIdle
+                    onClick={() => adjust({ readingWidth: opt.key })}
+                    aria-pressed={draft.readingWidth === opt.key}
+                    className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold transition-colors ${
+                      draft.readingWidth === opt.key
+                        ? 'bg-accent border-accent text-on-accent'
+                        : 'bg-card-elevated border-card-border text-secondary'
                     }`}
                   >
                     {opt.label}
@@ -806,11 +822,12 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => updateAppearance({ font: opt.key })}
-                    className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
-                      appearance.font === opt.key
-                        ? themeClasses.chipActive
-                        : themeClasses.chipIdle
+                    onClick={() => adjust({ font: opt.key })}
+                    aria-pressed={draft.font === opt.key}
+                    className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold transition-colors ${
+                      draft.font === opt.key
+                        ? 'bg-accent border-accent text-on-accent'
+                        : 'bg-card-elevated border-card-border text-secondary'
                     }`}
                   >
                     {opt.label}
@@ -832,17 +849,35 @@ export const ImmersedReader: React.FC<ImmersedReaderProps> = ({
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => updateAppearance({ theme: opt.key })}
-                    className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
-                      appearance.theme === opt.key
-                        ? themeClasses.chipActive
-                        : themeClasses.chipIdle
+                    onClick={() => adjust({ theme: opt.key })}
+                    aria-pressed={draft.theme === opt.key}
+                    className={`px-3.5 py-1.5 rounded-full border text-sm font-semibold transition-colors ${
+                      draft.theme === opt.key
+                        ? 'bg-accent border-accent text-on-accent'
+                        : 'bg-card-elevated border-card-border text-secondary'
                     }`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="appearance-actions sticky -bottom-6 -mx-6 px-6 pt-3 pb-5 bg-card border-t border-card-border flex flex-wrap justify-end gap-2">
+              <button type="button" className="min-h-12 px-4 text-accent font-semibold text-sm" onClick={() => setDraft(null)}>Cancel</button>
+              <button type="button" className="min-h-12 rounded-full px-6 bg-accent text-on-accent font-semibold text-sm" onClick={() => {
+                if (draft.layout !== appearance.layout || draft.masking !== appearance.masking) {
+                  setThoughtHidden(false);
+                  setShowContext(false);
+                  setRevealedSentences([]);
+                }
+                const { keepAwake: awake, continueChapters: continuous, ...next } = draft;
+                updateAppearance(next);
+                setKeepAwake(awake);
+                if (continuous !== undefined && continuous !== continueChapters) {
+                  onContinueChaptersChange?.(continuous);
+                }
+                setDraft(null);
+              }}>Apply</button>
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./shell.css";
 @config "../tailwind.config.js";
 
 @utility font-inter {
@@ -21,152 +22,101 @@
 }
 
 @layer base {
-  :root {
+  /* Keep the stored preference keys. Colors mirror the four RemoraColors palettes. */
+  :root, [data-theme="black"] {
     color-scheme: dark;
-    --bg-color: #0c0a08;
-    --text-primary: #f5efe6;
-    --text-secondary: #c4b8a6;
-    --text-muted: #9a8e7c;
-
-    --accent: #d47a52;
-    --accent-hover: #df8861;
-    --accent-light: #e5a382;
-    --on-accent: #14100d;
-    --accent-glow: rgba(212, 122, 82, 0.15);
-    --accent-glow-strong: rgba(212, 122, 82, 0.3);
-
-    --gold: #e0b45c;
-    --success: #4ade80;
-    --success-soft: rgba(74, 222, 128, 0.14);
-    --warning: #fbbf24;
-    --warning-soft: rgba(251, 191, 36, 0.14);
-    --danger: #f87171;
-    --danger-soft: rgba(248, 113, 113, 0.14);
-    --info: #60a5fa;
-    --info-soft: rgba(96, 165, 250, 0.14);
-    --scrim: rgba(0, 0, 0, 0.65);
-
-    --glass-bg: rgba(255, 250, 240, 0.04);
-    --glass-bg-hover: rgba(255, 250, 240, 0.08);
-    --glass-border: rgba(255, 250, 240, 0.09);
-    --glass-border-hover: rgba(255, 250, 240, 0.14);
-
-    --card-bg: #15120e;
-    --card-bg-elevated: #1f1a15;
-    --card-border: #2c261f;
-    --card-border-hover: #3f372d;
-    --card-hover: #241f19;
+    --bg-color: #101c20;
+    --card-bg: #1b2a2e;
+    --card-bg-elevated: #233c3c;
+    --card-border: #354b4b;
+    --card-border-hover: #8faaaa;
+    --text-primary: #f2f4ea;
+    --text-secondary: #b4c9c6;
+    --accent: #ace4d0;
+    --gold: #ffd49c;
+    --on-accent: #103c33;
+    --primary-container: #233c3c;
+    --on-primary-container: #def7ee;
   }
-
-  [data-theme="white"] {
-    color-scheme: light;
-    --bg-color: #faf9f7;
-    --text-primary: #181512;
-    --text-secondary: #4a453f;
-    --text-muted: #625c55;
-
-    --accent: #a94a26;
-    --accent-hover: #913d1e;
-    --accent-light: #c25e38;
-    --on-accent: #ffffff;
-    --accent-glow: rgba(169, 74, 38, 0.10);
-    --accent-glow-strong: rgba(169, 74, 38, 0.22);
-
-    --gold: #9a6d14;
-    --success: #15803d;
-    --success-soft: rgba(21, 128, 61, 0.10);
-    --warning: #b45309;
-    --warning-soft: rgba(180, 83, 9, 0.10);
-    --danger: #b91c1c;
-    --danger-soft: rgba(185, 28, 28, 0.10);
-    --info: #1d4ed8;
-    --info-soft: rgba(29, 78, 216, 0.10);
-    --scrim: rgba(24, 21, 18, 0.42);
-
-    --glass-bg: rgba(24, 21, 18, 0.03);
-    --glass-bg-hover: rgba(24, 21, 18, 0.06);
-    --glass-border: rgba(24, 21, 18, 0.09);
-    --glass-border-hover: rgba(24, 21, 18, 0.16);
-
-    --card-bg: #ffffff;
-    --card-bg-elevated: #f3f1ed;
-    --card-border: #e4e0d8;
-    --card-border-hover: #cdc7bc;
-    --card-hover: #eae7e1;
-  }
-
   [data-theme="dark"] {
     color-scheme: dark;
-    --bg-color: #1a1613;
-    --text-primary: #f5efe3;
-    --text-secondary: #c9beae;
-    --text-muted: #a19482;
-
-    --accent: #d47a52;
-    --accent-hover: #e08962;
-    --accent-light: #e5a382;
-    --on-accent: #14100d;
-    --accent-glow: rgba(212, 122, 82, 0.16);
-    --accent-glow-strong: rgba(212, 122, 82, 0.30);
-
-    --gold: #e3b864;
-    --success: #4ade80;
-    --success-soft: rgba(74, 222, 128, 0.15);
-    --warning: #fbbf24;
-    --warning-soft: rgba(251, 191, 36, 0.15);
-    --danger: #f87171;
-    --danger-soft: rgba(248, 113, 113, 0.15);
-    --info: #60a5fa;
-    --info-soft: rgba(96, 165, 250, 0.15);
-    --scrim: rgba(10, 8, 6, 0.65);
-
-    --glass-bg: rgba(255, 250, 240, 0.05);
-    --glass-bg-hover: rgba(255, 250, 240, 0.09);
-    --glass-border: rgba(255, 250, 240, 0.1);
-    --glass-border-hover: rgba(255, 250, 240, 0.16);
-
-    --card-bg: #231e19;
-    --card-bg-elevated: #2d2620;
-    --card-border: #3a322a;
-    --card-border-hover: #50453a;
-    --card-hover: #322b24;
+    --bg-color: #281f1b;
+    --card-bg: #342822;
+    --card-bg-elevated: #49372c;
+    --card-border: #594438;
+    --card-border-hover: #ad9282;
+    --text-primary: #f5e6d0;
+    --text-secondary: #d5c2ad;
+    --accent: #f4c594;
+    --gold: #f1d197;
+    --on-accent: #402810;
+    --primary-container: #49372c;
+    --on-primary-container: #ffe7d1;
   }
-
+  [data-theme="white"] {
+    color-scheme: light;
+    --bg-color: #fafaf5;
+    --card-bg: #ffffff;
+    --card-bg-elevated: #eaf2ec;
+    --card-border: #d9e1da;
+    --card-border-hover: #738980;
+    --text-primary: #172d29;
+    --text-secondary: #516660;
+    --accent: #11574c;
+    --gold: #8a511f;
+    --on-accent: #ffffff;
+    --primary-container: #e0eee5;
+    --on-primary-container: #123d34;
+  }
   [data-theme="sepia"] {
     color-scheme: light;
-    --bg-color: #f6ecd6;
-    --text-primary: #2c2013;
-    --text-secondary: #53422f;
-    --text-muted: #6b5842;
-
-    --accent: #a94a26;
-    --accent-hover: #8f3d1e;
-    --accent-light: #c16a45;
+    --bg-color: #f7eed9;
+    --card-bg: #fff8e9;
+    --card-bg-elevated: #efe3cd;
+    --card-border: #dfd2bb;
+    --card-border-hover: #90775d;
+    --text-primary: #362d22;
+    --text-secondary: #685a48;
+    --accent: #71431b;
+    --gold: #654314;
     --on-accent: #ffffff;
-    --accent-glow: rgba(169, 74, 38, 0.12);
-    --accent-glow-strong: rgba(169, 74, 38, 0.25);
-
-    --gold: #9a6d14;
-    --success: #15803d;
-    --success-soft: rgba(21, 128, 61, 0.12);
-    --warning: #b45309;
-    --warning-soft: rgba(180, 83, 9, 0.12);
-    --danger: #b91c1c;
-    --danger-soft: rgba(185, 28, 28, 0.11);
-    --info: #1d4ed8;
-    --info-soft: rgba(29, 78, 216, 0.12);
-    --scrim: rgba(44, 32, 19, 0.44);
-
-    --glass-bg: rgba(120, 80, 20, 0.05);
-    --glass-bg-hover: rgba(120, 80, 20, 0.08);
-    --glass-border: rgba(120, 80, 20, 0.14);
-    --glass-border-hover: rgba(120, 80, 20, 0.22);
-
-    --card-bg: #fbf4e4;
-    --card-bg-elevated: #efe3c8;
-    --card-border: #dccba8;
-    --card-border-hover: #c4af85;
-    --card-hover: #e7d8b8;
+    --primary-container: #e9dcc2;
+    --on-primary-container: #42290e;
+  }
+  :root, [data-theme="black"], [data-theme="dark"] {
+    --success: #85dcaa;
+    --warning: #ffd18d;
+    --danger: #ffb4aa;
+    --info: #abcaff;
+    --scrim: rgb(0 0 0 / 64%);
+  }
+  [data-theme="white"], [data-theme="sepia"] {
+    --success: #176438;
+    --warning: #83430d;
+    --danger: #a12e2e;
+    --info: #204f88;
+    --scrim: rgb(18 30 27 / 43%);
+  }
+  :root, [data-theme] {
+    --primary: var(--accent);
+    --on-primary: var(--on-accent);
+    --surface-container: var(--card-bg);
+    --on-surface-variant: var(--text-secondary);
+    --outline-variant: var(--card-border);
+    --text-muted: var(--text-secondary);
+    --accent-hover: color-mix(in srgb, var(--accent), var(--text-primary) 12%);
+    --accent-light: var(--accent);
+    --accent-glow: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-glow-strong: color-mix(in srgb, var(--accent) 23%, transparent);
+    --success-soft: color-mix(in srgb, var(--success) 10%, transparent);
+    --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
+    --warning-soft: color-mix(in srgb, var(--warning) 10%, transparent);
+    --info-soft: color-mix(in srgb, var(--info) 10%, transparent);
+    --card-hover: color-mix(in srgb, var(--card-bg-elevated), var(--accent) 7%);
+    --glass-bg: color-mix(in srgb, var(--text-primary) 5%, transparent);
+    --glass-bg-hover: color-mix(in srgb, var(--text-primary) 9%, transparent);
+    --glass-border: var(--card-border);
+    --glass-border-hover: var(--card-border-hover);
   }
 
   :root {
@@ -189,7 +139,7 @@
 html, body {
   min-height: var(--app-height);
   overscroll-behavior: none;
-  touch-action: pan-x pan-y;
+  touch-action: pan-x pan-y pinch-zoom;
   -webkit-overflow-scrolling: touch;
   background-color: var(--bg-color);
   color: var(--text-primary);
@@ -222,7 +172,8 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, [role="swi
 /* Skip to main content link for keyboard navigation */
 .skip-to-content {
   position: fixed;
-  top: -100px;
+  top: 0;
+  transform: translateY(-150%);
   left: 1rem;
   z-index: 10000;
   padding: 0.625rem 1rem;
@@ -236,6 +187,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, [role="swi
 }
 .skip-to-content:focus {
   top: 1rem;
+  transform: none;
 }
 
 /* Unified sleek range slider styling */
@@ -405,7 +357,7 @@ select option {
   border-width: 0;
 }
 
-.words-of-jesus { color: #ef4444; } /* red-500 */
+.words-of-jesus { color: var(--danger); }
 
 /* Highlighting for verses added to memory / library */
 .verse-memorized {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
 import { CueText } from './CueText';
 import { initialCue } from '../../utils/studyText';
@@ -15,7 +15,7 @@ export interface FirstLetterModeProps {
  * First-letter cue surface.
  *
  * When rendered in interactive Practice mode (`interactive` or `onComplete` supplied),
- * follows the Android scaffold: progressive 1/4–4/4 Hint levels, tap-to-reveal word chips
+ * follows the Android scaffold: single-word and progressive hints, tap-to-reveal word chips
  * tracking exposed word indices, and a "Try without hints" step before checking.
  * Static callers (like MemorySentence) still render the accessible CueText display.
  */
@@ -42,13 +42,6 @@ export const FirstLetterMode: React.FC<FirstLetterModeProps> = ({
   const [seen, setSeen] = useState<number[]>(() =>
     previouslySeen.filter(i => i >= 0 && i < words.length)
   );
-
-  useEffect(() => {
-    setTryingWithoutHints(false);
-    setHintLevel(0);
-    setManuallyRevealed([]);
-    setSeen(previouslySeen.filter(i => i >= 0 && i < words.length));
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isInteractive) {
     return <CueText text={text} level="first-letters" />;
@@ -83,12 +76,18 @@ export const FirstLetterMode: React.FC<FirstLetterModeProps> = ({
     );
   };
 
+  const nextHint = words.findIndex((_, index) =>
+    index >= hintRevealedCount && !manuallyRevealed.includes(index)
+  );
   const revealedRatio = words.length > 0 ? seen.length / words.length : 0;
 
   return (
     <div className="flex flex-col gap-5 w-full">
       {!tryingWithoutHints && (
         <div className="flex flex-col gap-1">
+          <div className="flex gap-2 flex-wrap">
+          <button type="button" className="px-4 rounded-full bg-[var(--primary-container)] text-[var(--on-primary-container)] text-sm font-semibold disabled:opacity-40"
+            disabled={nextHint < 0} onClick={() => toggleWord(nextHint)}>Show one word</button>
           <button
             type="button"
             onClick={handleCycleHint}
@@ -97,13 +96,14 @@ export const FirstLetterMode: React.FC<FirstLetterModeProps> = ({
             <Lightbulb className="w-4 h-4" />
             <span>
               {hintLevel === 0
-                ? 'Hint'
+                ? 'More hints'
                 : hintLevel < 4
                 ? `Hint ${hintLevel}/4`
                 : 'Full hint'}
             </span>
           </button>
-          <p className="text-xs text-secondary">
+          </div>
+          <p className="text-sm text-secondary" role="status">
             {seen.length} {seen.length === 1 ? 'word' : 'words'} revealed · Practice with help
           </p>
         </div>
@@ -127,7 +127,7 @@ export const FirstLetterMode: React.FC<FirstLetterModeProps> = ({
                 onClick={() => toggleWord(index)}
                 aria-pressed={revealed}
                 aria-label={revealed ? `${word}, revealed` : `Reveal word ${index + 1}, initial ${cued}`}
-                className={`min-h-[44px] px-2.5 py-1.5 rounded-lg font-serif text-lg transition-colors ${
+                className={`min-h-12 min-w-12 px-2.5 py-1.5 rounded-lg font-serif text-lg transition-colors ${
                   revealed
                     ? 'bg-accent/15 border border-accent/50 text-primary font-semibold'
                     : 'border border-transparent text-secondary hover:bg-card-elevated font-medium tracking-wide'

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { studyThoughts } from '../../utils/studyText';
 
 interface EraserModeProps {
@@ -31,11 +31,6 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
   const [sliderValue, setSliderValue] = useState(25);
   const [manualOverrides, setManualOverrides] = useState<Record<number, boolean>>({});
 
-  useEffect(() => {
-    setSliderValue(25);
-    setManualOverrides({});
-  }, [text]);
-
   const sliderHiddenSet = useMemo(() => {
     if (sliderValue === 50) {
       const thoughts = studyThoughts(text);
@@ -65,13 +60,14 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
       Math.max(0, Math.round((sliderValue / 100) * words.length))
     );
     return new Set(longestFirstIndices.slice(0, hideCount));
-  }, [sliderValue, text, words.length, longestFirstIndices]);
+  }, [sliderValue, text, words, longestFirstIndices]);
 
   const isWordHidden = (index: number) =>
     manualOverrides[index] !== undefined
       ? manualOverrides[index]
       : sliderHiddenSet.has(index);
 
+  const nextBlank = words.findIndex((_, index) => isWordHidden(index));
   const totalHiddenCount = words.reduce((n, _, i) => n + (isWordHidden(i) ? 1 : 0), 0);
   const hiddenRatio = words.length > 0 ? totalHiddenCount / words.length : 0;
 
@@ -79,7 +75,7 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
     <div className="flex flex-col gap-5 w-full">
       <div className="rounded-2xl bg-card-elevated border border-card-border p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-bold text-primary">Blanks</h3>
+          <h3 className="text-base font-bold text-primary">Fill the blanks</h3>
           <span className="text-xs font-medium text-secondary">Practice with help</span>
         </div>
 
@@ -87,6 +83,7 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
           {PRESETS.map(p => (
             <button
               key={p.value}
+              aria-pressed={sliderValue === p.value}
               type="button"
               onClick={() => {
                 setSliderValue(p.value);
@@ -121,9 +118,11 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
           </span>
         </div>
 
-        <div className="text-xs text-secondary flex flex-col gap-0.5">
-          <span>Tap any word to reveal or hide</span>
-          <span className="text-muted">Recall the gaps, then try without help.</span>
+        <p className="text-sm text-secondary">Say the missing words. Tap a blank to reveal it or a word to hide it.</p>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span role="status" className="text-sm text-secondary">{totalHiddenCount} of {words.length} hidden</span>
+          <button type="button" disabled={nextBlank < 0} className="px-3 rounded-full text-sm font-medium text-accent disabled:opacity-40"
+            onClick={() => setManualOverrides(prev => ({ ...prev, [nextBlank]: false }))}>Show next word</button>
         </div>
       </div>
 
@@ -143,16 +142,19 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
               aria-pressed={hidden}
               aria-label={
                 hidden
-                  ? 'Hidden word, tap to reveal'
+                  ? `Reveal word ${idx + 1}`
                   : `${word}, activate to hide`
               }
-              className={`min-h-[44px] px-2.5 py-1.5 rounded-lg font-serif text-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`min-h-12 min-w-12 px-2.5 py-1.5 rounded-lg font-serif text-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 hidden
-                  ? 'bg-card-elevated border border-card-border text-secondary tracking-widest'
+                  ? 'bg-card-elevated border border-card-border text-secondary'
                   : 'border border-transparent text-primary hover:bg-card-elevated'
               }`}
             >
-              {hidden ? '•••' : word}
+              <span className="grid place-items-center">
+                <span className="col-start-1 row-start-1 invisible" aria-hidden="true">{word}</span>
+                <span className="col-start-1 row-start-1">{hidden ? idx + 1 : word}</span>
+              </span>
             </button>
           );
         })}
@@ -161,7 +163,7 @@ export const EraserMode: React.FC<EraserModeProps> = ({ text, onComplete }) => {
       {onComplete && (
         <div className="flex flex-col gap-2 pt-2">
           <p className="text-xs text-secondary text-center">
-            Recite the verse filling in the erased gaps from memory
+            Check the whole passage when you’re ready.
           </p>
           <button
             type="button"

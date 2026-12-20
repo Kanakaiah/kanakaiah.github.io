@@ -90,14 +90,14 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
               onChange={e => setQuery(e.target.value)}
               placeholder="Find a book"
               aria-label="Find a book"
-              className="w-full min-h-[44px] pl-10 pr-10 py-2 rounded-full bg-card-elevated border border-card-border text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent transition-colors"
+              className="w-full min-h-12 pl-10 pr-10 py-2 rounded-full bg-card-elevated border border-card-border text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear book search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-muted hover:text-primary"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 size-12 flex items-center justify-center rounded-full text-muted hover:text-primary"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -105,7 +105,7 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
           </div>
 
           {!isSearching ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {([
                 { key: 'OT', label: 'Old Testament' },
                 { key: 'NT', label: 'New Testament' },
@@ -116,7 +116,7 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
                     key={opt.key}
                     type="button"
                     onClick={() => setTestament(opt.key)}
-                    className={`min-h-[38px] px-4 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
+                    className={`min-h-12 px-4 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-accent/15 border-accent text-accent'
                         : 'bg-card-elevated border-card-border text-secondary hover:text-primary'
@@ -135,7 +135,7 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
         </div>
 
         {/* Scrollable Book List */}
-        <div className="px-4 py-3 flex flex-col gap-1" role="radiogroup" aria-label="Bible books">
+        <div className="px-4 py-3 flex flex-col gap-1" role="group" aria-label="Bible books">
           {filteredBooks.length === 0 ? (
             <p className="text-sm text-secondary text-center py-10">
               No books found. Try another name.
@@ -164,8 +164,7 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
                   <button
                     ref={isSelected ? selectedRowRef : undefined}
                     type="button"
-                    role="radio"
-                    aria-checked={isSelected}
+                    aria-current={isSelected || undefined}
                     onClick={() => {
                       onSelect(book.id);
                       onClose();
@@ -184,7 +183,7 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
-                        <span className={`text-sm font-heading font-bold truncate ${isSelected ? 'text-accent' : 'text-primary'}`}>
+                        <span className={`text-base font-semibold [overflow-wrap:anywhere] ${isSelected ? 'text-accent' : 'text-primary'}`}>
                           {displayName}
                         </span>
                         <span className="text-xs text-muted tabular-nums shrink-0">
@@ -192,7 +191,7 @@ export const GuideBookPicker: React.FC<GuideBookPickerProps> = ({
                         </span>
                       </div>
                       {book.themeWord && (
-                        <p className={`text-xs truncate mt-0.5 ${isSelected ? 'text-primary/90 font-medium' : 'text-secondary'}`}>
+                        <p className={`text-sm break-words mt-0.5 ${isSelected ? 'text-primary/90 font-medium' : 'text-secondary'}`}>
                           {book.themeWord}
                         </p>
                       )}

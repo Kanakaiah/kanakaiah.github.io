@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 
 interface ReadModeProps {
@@ -10,10 +10,11 @@ export const ReadMode: React.FC<ReadModeProps> = ({ text, isImmersed = false }) 
   const { state } = useApp();
   const [unmaskedIndices, setUnmaskedIndices] = useState<number[]>([]);
 
-  // Reset unmasked indices when text changes
-  useEffect(() => {
+  const [lastText, setLastText] = useState(text);
+  if (lastText !== text) {
+    setLastText(text);
     setUnmaskedIndices([]);
-  }, [text]);
+  }
 
   // Split into sentences using the legacy regex logic
   const parts = React.useMemo(() => {
@@ -79,13 +80,15 @@ export const ReadMode: React.FC<ReadModeProps> = ({ text, isImmersed = false }) 
         const displayPart = part.trim();
         if (!displayPart) return null;
         
+        if (isMasked) return (
+          <button key={index} type="button"
+            className="w-full min-h-12 block mb-5 py-3 rounded-2xl bg-card-elevated text-secondary font-semibold text-sm"
+            onClick={e => toggleMask(index, e)}>Reveal sentence {index + 1}</button>
+        );
         return (
-          <span 
+          <span
             key={index}
-            onClick={isMaskEnabled ? (e) => toggleMask(index, e) : undefined}
-            className={`block mb-5 transition-all duration-300 
-              ${isMaskEnabled ? 'cursor-pointer select-none masked-sentence' : ''} 
-              ${isMasked ? 'blur-[6px] opacity-50 hover:opacity-80' : 'blur-none opacity-100'}`}
+            className="block mb-5"
           >
             {renderBionicText(displayPart)}
           </span>

@@ -18,23 +18,10 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icon.png" />
-    <meta name="theme-color" content="#0c0a08">
+    <meta name="theme-color" content="#101c20">
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      // Registers the offline cache. This block previously did the exact opposite —
-      // it unregistered every service worker on boot — which left a manifest, an
-      // installable PWA, and no ability to open a chapter without a connection.
-      // Registered after load so the first paint never competes with it.
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js').catch(function (err) {
-            console.warn('Offline cache unavailable:', err);
-          });
-        });
-      }
-    </script>
   </body>
 </html>

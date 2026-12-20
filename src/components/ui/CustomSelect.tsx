@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useId } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 
 export interface CustomSelectOption {
@@ -30,14 +30,10 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
   const selectedOption = options.find(o => o.value === value) || options[0];
 
-  useEffect(() => {
-    if (isOpen) {
-      const currentIndex = options.findIndex(o => o.value === value);
-      setHighlightedIndex(currentIndex >= 0 ? currentIndex : 0);
-    } else {
-      setHighlightedIndex(-1);
-    }
-  }, [isOpen, value, options]);
+  function openOptions() {
+    setHighlightedIndex(Math.max(0, options.findIndex(o => o.value === value)));
+    setIsOpen(true);
+  }
 
   useEffect(() => {
     if (isOpen && highlightedIndex >= 0 && listboxRef.current) {
@@ -60,17 +56,17 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     };
   }, []);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
     if (options.length === 0) return;
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        if (!isOpen) setIsOpen(true);
+        if (!isOpen) openOptions();
         else setHighlightedIndex(prev => (prev + 1) % options.length);
         break;
       case 'ArrowUp':
         e.preventDefault();
-        if (!isOpen) setIsOpen(true);
+        if (!isOpen) openOptions();
         else setHighlightedIndex(prev => (prev - 1 + options.length) % options.length);
         break;
       case 'Home':
@@ -92,7 +88,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           onChange(options[highlightedIndex].value);
           setIsOpen(false);
         } else if (!isOpen) {
-          setIsOpen(true);
+          openOptions();
         }
         break;
       case 'Escape':
@@ -114,20 +110,21 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         }
         break;
     }
-  }, [isOpen, highlightedIndex, options, onChange]);
+  };
 
   return (
-    <div className={`relative inline-block ${className}`} ref={containerRef} onKeyDown={handleKeyDown}>
+    <div className={`relative inline-block w-full ${className}`} ref={containerRef} onKeyDown={handleKeyDown}>
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full min-h-[44px] h-11 flex items-center justify-between gap-2 px-3.5 bg-card-elevated border border-card-border rounded-xl text-sm text-primary font-medium hover:border-card-border-hover transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-accent/35 focus:border-accent whitespace-nowrap"
+        onClick={() => isOpen ? setIsOpen(false) : openOptions()}
+        aria-label={ariaLabel + ', ' + (selectedOption?.label || '')}
+        className="w-full min-h-[48px] py-2 flex items-center justify-between gap-2 px-3.5 bg-card-elevated border border-card-border rounded-xl text-sm text-primary font-medium hover:border-card-border-hover transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-accent/35 focus:border-accent text-left"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
         aria-activedescendant={isOpen && highlightedIndex >= 0 ? `${baseId}-opt-${highlightedIndex}` : undefined}
       >
-        <span className="truncate">{selectedOption?.label}</span>
+        <span className="[overflow-wrap:anywhere]">{selectedOption?.label}</span>
         <ChevronDown className={`w-4 h-4 text-secondary shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-accent' : ''}`} />
       </button>
 
@@ -137,7 +134,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           role="listbox"
           id={listboxId}
           aria-label={ariaLabel}
-          className="absolute z-50 min-w-full w-max max-w-[calc(100vw-2rem)] mt-1.5 py-1.5 bg-card border border-card-border rounded-xl shadow-lg max-h-60 overflow-y-auto animate-[fadeScaleIn_0.15s_ease-out]"
+          className="absolute z-50 w-full min-w-0 mt-1.5 py-1.5 bg-card border border-card-border rounded-xl shadow-lg max-h-60 overflow-y-auto animate-[fadeScaleIn_0.15s_ease-out]"
         >
           {options.map((option, index) => (
             <button
@@ -151,11 +148,11 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 setIsOpen(false);
               }}
               onMouseEnter={() => setHighlightedIndex(index)}
-              className={`w-full min-h-[40px] flex items-center justify-between gap-3 px-3.5 py-2 text-sm text-left hover:bg-card-hover transition-colors ${
+              className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-3.5 py-2 text-sm text-left hover:bg-card-hover transition-colors ${
                 index === highlightedIndex ? 'bg-card-hover' : ''
               }`}
             >
-              <span className={`truncate ${option.value === value ? 'text-accent font-semibold' : 'text-primary'}`}>
+              <span className={`[overflow-wrap:anywhere] ${option.value === value ? 'text-accent font-semibold' : 'text-primary'}`}>
                 {option.label}
               </span>
               {option.value === value && <Check className="w-4 h-4 text-accent shrink-0" />}
