@@ -241,13 +241,10 @@ No letters, numerals, readable inscriptions or writing anywhere.
 
 ### Exodus 22 — THEFT
 
-**Source cue:** five oxen repaid + cloak returned at sunset
+**Visual cue:** A thief returns two sheep to their owner.
 
 ```text
-Use case: historical-scene. Asset: Exodus chapter 22 illustration for a Bible study app. Existing app memory keyword: THEFT (do not print it).
-Scene: A neighbor receives restored livestock, illustrating the chapter's laws about theft and restitution.
-Classical realistic biblical oil painting, 4:3 landscape composition, warm atmospheric glow, chiaroscuro and rich earth tones matching the Genesis series. Period-appropriate ancient Egyptian or wilderness setting as relevant; one continuous scene without insets or split frames, with an uncluttered clear main action and memorable chapter-specific cues, suitable at phone size. No titles, chapter numbers, captions, logos, watermarks or signatures. The app supplies chapter numbers and keywords separately. No anthropomorphic depiction of God.
-No letters, numerals, readable inscriptions or writing anywhere.
+Exodus 22. Exodus 22:1, 4. A thief restores double to the owner in a village courtyard. Exactly two live, healthy woolly sheep stand side by side, facing the owner. Center the exchange of both slack rope leads from a remorseful herdsman on the left to the grateful owner on the right. One elderly witness observes with composed gravity. Separate natural hand silhouettes. No ox, no extra sheep or flock. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Exodus 23 — SABBATH

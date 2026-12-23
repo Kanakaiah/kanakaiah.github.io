@@ -118,10 +118,10 @@ Use case: illustration-story. Asset: Romans chapter 11 illustration. Scripture r
 
 **Filename:** `ch12.png`
 
-**Passage:** Romans 12:20-21
+**Passage:** Romans 12:4–8, 20
 
 ```text
-Use case: illustration-story. Asset: Romans chapter 12 illustration. Scripture reference: Romans 12:20-21. A person offers bread and water to a hostile neighbor while a nearby brazier recalls the coals imagery. Focus on kindness overcoming evil; no coals placed on a person’s head. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Romans 12. Romans 12:4–8, 20. One body, different gifts. A warm first-century house courtyard in Rome. Four members of a small Christian community bring their gifts together around a seated weary neighbor whose forearm has a clean linen bandage. A woman offers a cup of water, a man gently supports the bandaged arm, another brings a folded cloak, an elder leaning forward offers encouragement. A circle of compassionate faces, distinct actions, no meal table or soldiers. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 13 — SWORD

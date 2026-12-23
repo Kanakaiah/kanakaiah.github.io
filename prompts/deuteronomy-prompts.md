@@ -394,17 +394,12 @@ STRICT IMAGE RULE: NO TEXT ANYWHERE. No chapter number, no title, no theme words
 ### Chapter 24 — JUSTICE FOR THE VULNERABLE
 **Memory anchor (app UI only):** DIVORCE
 
-**Passage:** Deuteronomy 24:1–4, 10–22
+**Passage:** Deuteronomy 24:1–4, 14–15, 19–21
 
 **Filename:** `ch24.png`
 
 ```text
-Use case: historical-scene. Asset: Deuteronomy chapter 24 visual memory illustration for a Bible learning app. The chapter number and memory keywords are provided OUTSIDE this image by the existing app UI.
-Style: dramatic cinematic biblical illustration, realistic oil painting, 16:9 landscape, rich earth tones, warm natural atmospheric light, credible ancient Near Eastern garments and materials. One readable main action and large chapter-specific objects; no generic stock biblical scene. Natural human anatomy. Keep a consistent restrained style across the series. Full-bleed art, with no borders or reserved caption area.
-Scripture basis: Deuteronomy 24:1–4, 10–22. This is a representative memory cue, not an exhaustive illustration of every law or verse.
-Scene and essential cues: At sunset beside a harvested field, a landowner pays a poor laborer's daily wages into his open hand. Close behind, a widow, a child and a foreign traveler gather a visibly LEFT-BEHIND sheaf and olives, with no one driving them away. A smaller quiet doorway scene at the far margin shows a woman receiving a rolled separation document, acknowledging the chapter's opening regulations without dominating the wider theme of protection. Prioritize wages paid before sunset and gleaning left for vulnerable people.
-Avoid chapter confusion: No wedding celebration, romantic reconciliation, forced reunion, eviction violence, modern currency, or a divorce-only image omitting the chapter's social justice laws.
-STRICT IMAGE RULE: NO TEXT ANYWHERE. No chapter number, no title, no theme words, no letters, no numerals, no captions, no labels, no readable inscriptions, no signage, no watermark, no signature. Do not print any of the wording in this prompt on the picture. Scrolls and tablets must face away, be seen from the back, or have surfaces too oblique to show writing. No anthropomorphic depiction of God.
+Deuteronomy 24. Deuteronomy 24:1–4, 14–15, 19–21. Close, dignified exchange at an Israelite stone doorway at sunset. A solemn husband offers a single small open rolled parchment certificate and his wife deliberately receives it. Show two readable faces in profile and distinct natural hands on opposite ends of the document, tiny indistinct ink marks only. The woman stands on the threshold looking down at the document. Far behind them harvesters leave grain for gleaners in the golden fields. Quiet sadness, no confrontation. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 25 — THE REMOVED SANDAL

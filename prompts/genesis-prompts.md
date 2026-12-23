@@ -18,12 +18,10 @@ Classical realistic oil painting, biblical historical illustration, 4:3 landscap
 
 ### Genesis 2 — GARDEN
 
-**Visual cue:** dust man + four rivers + two trees + sleeping Adam
+**Visual cue:** Adam and Eve meet beside the river in Eden.
 
 ```text
-Use case: historical-scene; asset: Genesis chapter 2 illustration for a Bible study app. Existing in-app memory keyword: GARDEN; keep the keyword outside the image.
-Scene: In the garden of Eden, Adam and Eve stand separately, side by side, meeting one another after her creation. Neither is on, leaning over, or emerging from the other. Natural foliage preserves modesty; a branching river, animals and distinctive trees convey the garden.
-Classical realistic oil painting, biblical historical illustration, 4:3 landscape composition, warm atmospheric glow, chiaroscuro and rich earth tones; style consistent with the supplied prompts and other chapter illustrations. Strong central action, chapter-specific objects, readable at phone size. No text, letters, numbers, titles, captions, inscriptions, signage, watermarks or signatures. Chapter numbers and keywords are provided separately by the app, never printed in the artwork. No anthropomorphic depiction of God. Avoid anachronistic modern objects.
+Genesis 2. Genesis 2:22–25. An Eden landscape, the quiet first meeting of two adults. A man with dark curls at left and a woman with flowing dark hair at right face one another with delighted recognition, standing several paces apart on level ground near a river in a sunlit grove. Their heads appear high above banks of dense flowering shrubs. A large branch rich with leaves arcs across the foreground. Show only faces and necks above the garden foliage. Show unadorned hair. Dense flowering branches rise to chin height in the foreground, entirely obscuring the shoulders, garments and bodies. No visible nudity, no stitched leaf outfits, no snake, no fruit being offered. The river and golden morning mist lead the eye through an inviting lush garden. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Genesis 3 — SERPENT

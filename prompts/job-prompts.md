@@ -58,10 +58,10 @@ Use case: illustration-story. Asset: Job chapter 5 illustration. Scripture refer
 
 **Filename:** `ch6.png`
 
-**Passage:** Job 6:15-20
+**Passage:** Job 6:4, 15–20
 
 ```text
-Use case: illustration-story. Asset: Job chapter 6 illustration. Scripture reference: Job 6:15-20. Job’s comparison of unreliable friends to a dry wadi appears as thirsty travelers searching an empty stony watercourse. A visual illustration of his simile, not a separate narrated journey by Job. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Job 6. Job 6:4, 15–20. Job sits on ashes by a dry stony wadi. In anguish he draws aside the outer edge of his torn brown mantle at his chest, keeping the inner linen tunic closed. Clear, pointed shadows of three feathered arrows slant from the upper left across his chest and the ground, a poetic expression of grief. No actual arrows or wounds. Three silent friends sit out of focus behind, sun-bleached river stones and parched cliffs. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 7 — BREATH
@@ -228,10 +228,10 @@ Use case: illustration-story. Asset: Job chapter 22 illustration. Scripture refe
 
 **Filename:** `ch23.png`
 
-**Passage:** Job 23:8-10
+**Passage:** Job 23:3–5, 8–10
 
 ```text
-Use case: illustration-story. Asset: Job chapter 23 illustration. Scripture reference: Job 23:8-10. Gold refined in a bowl or furnace accompanies Job’s search for God, illustrating his hope to emerge like tested gold. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Job 23. Job 23:3–5, 8–10. Job searches for the seat of judgment. Seen over his shoulder on a rugged mountain path in the evening, a weary gray-bearded Job looks yearningly at an unmistakable, high-backed empty throne on a distant sunlit stone dais through the parting clouds. The dark outline of the seat stands out against a luminous sky. A small crucible with a glimmer of refined gold down low by a rock. No person on the throne. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 24 — DARKNESS

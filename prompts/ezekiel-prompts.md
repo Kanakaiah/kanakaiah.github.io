@@ -28,10 +28,10 @@ Use case: illustration-story. Asset: Ezekiel chapter 2 illustration. Scripture r
 
 **Filename:** `ch3.png`
 
-**Passage:** Ezekiel 3:1-4
+**Passage:** Ezekiel 3:1–4, 17–21
 
 ```text
-Use case: illustration-story. Asset: Ezekiel chapter 3 illustration. Scripture reference: Ezekiel 3:1-4. Ezekiel eats the edge of the scroll he has received, illustrating the prophetic commission and its sweetness like honey. This is the eating scene in chapter 3, not chapter 2. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Ezekiel 3. Ezekiel 3:1–4, 17–21. Ezekiel as the appointed watchman, framed against the sky high on a conspicuous square stone lookout tower above the exiles’ settlement by a canal in Babylonia. He turns inward toward the village, calling an urgent warning, one hand cupped at his mouth. A mostly closed scroll rests in his other hand. Several listeners below turn to look up at him. No writing, no trumpet, no eating. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 4 — BREAD
@@ -298,10 +298,10 @@ Use case: illustration-story. Asset: Ezekiel chapter 29 illustration. Scripture 
 
 **Filename:** `ch30.png`
 
-**Passage:** Ezekiel 30:13-19
+**Passage:** Ezekiel 30:13–19, 21–25
 
 ```text
-Use case: illustration-story. Asset: Ezekiel chapter 30 illustration. Scripture reference: Ezekiel 30:13-19. Ancient Egyptian cities fall under smoky destruction while frightened people and a humbled ruler embody Egypt’s loss of power. No modern buildings or graphic injury. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Ezekiel 30. Ezekiel 30:13–19, 21–25. Pharaoh wears a striped linen nemes and a broad gilded collar. Medium view of both arms separated clearly from his body in the foreground. One arm hangs weakened and slack, fingers opening as a single bronze sword drops toward the ground from his hand, the other arm limp at his side. The threatened Egyptian city and smoke are distant across the Nile. Expression of lost power. Anatomically intact arms, no wounds or blood. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 31 — CEDAR
@@ -358,10 +358,10 @@ Use case: illustration-story. Asset: Ezekiel chapter 35 illustration. Scripture 
 
 **Filename:** `ch36.png`
 
-**Passage:** Ezekiel 36:24-30
+**Passage:** Ezekiel 36:25–27
 
 ```text
-Use case: illustration-story. Asset: Ezekiel chapter 36 illustration. Scripture reference: Ezekiel 36:24-30. Clean water poured over a gathered person and a renewed fruitful countryside illustrate cleansing and restoration. The new heart is expressed through the restored person, not anatomical surgery. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Ezekiel 36. Ezekiel 36:25–27. A person just sprinkled with clean water stands in a stream of pure light beside a shallow basin. Their right palm rests naturally over their own heart on the left side of their linen-covered chest, fingers softly spread, face peaceful and renewed. Bright drops of clean water gleam across the hair and linen. A large abandoned dark stone split in two is prominent at the feet. New heart as a spiritual metaphor, no anatomical organ or glowing heart icon. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 37 — BONES
@@ -378,10 +378,10 @@ Use case: precise-object-edit. Asset: Ezekiel chapter 37 illustration. Scripture
 
 **Filename:** `ch38.png`
 
-**Passage:** Ezekiel 38:4-9
+**Passage:** Ezekiel 38:3–9
 
 ```text
-Use case: illustration-story. Asset: Ezekiel chapter 38 illustration. Scripture reference: Ezekiel 38:4-9. A vast ancient army advances across the hills under threatening skies, illustrating the prophetic invasion of Gog. Symbolic divine restraint may be suggested by light, without identifying modern nations or weapons. Warm atmospheric classical biblical oil painting, realistic materials and human anatomy, rich earth tones, readable focal point, full-bleed horizontal 4:3 composition. No borders, captions, chapter numbers, keywords, modern readable lettering, watermark or signature. Ancient writing texture is allowed only where the scene requires a written document. Chapter number and keyword are supplied outside the image by the app.
+Ezekiel 38. Ezekiel 38:3–9. Gog’s army is drawn forward. An imposing, clearly curved J-shaped dark bronze hook with burnished edges, attached to a taut cord from outside the frame, catches ONLY a loose leather loop on the leading horse’s reins, well away from the horse’s face. A profile of the bridled horse and wary mounted leader fills the near side, the mass of riders, shields and dust behind. Make the striking hook the foreground focal point. No piercing, wounds, sky hand or supernatural figures. A single finished landscape 4:3 (1448 × 1086) illustration for the Remora Bible chapter gallery. Full bleed, classical realist narrative oil painting, fine visible brush texture, richly colored luminous chiaroscuro, warm ochre and muted lapis tones, natural skin, authentic local dress and materials of the ancient biblical world. Clear silhouette of the main motif even at phone size. Keep important details away from the lower left corner where the app places its own label. Restrained emotion and convincing natural human anatomy. No caption, label, letters, numbers, typography, signature, watermark, frame, collage, insets or modern items.
 ```
 
 ### Chapter 39 — FIRE
